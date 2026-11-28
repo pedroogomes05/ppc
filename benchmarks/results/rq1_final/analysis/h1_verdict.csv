@@ -1,0 +1,11 @@
+vus,mode_vs_platform,throughput_ratio,throughput_p,p99_ratio,p99_p,H1
+10,virtual,1.0,0.7231,0.996,0.5476,inconclusiva
+10,async,1.0,0.4386,0.998,0.6905,inconclusiva
+100,virtual,0.993,0.6752,1.017,0.4206,inconclusiva
+100,async,1.001,0.0907,1.017,1.0,inconclusiva
+500,virtual,2.415,0.0119,0.444,0.0079,apoiada
+500,async,2.411,0.0079,0.441,0.0079,apoiada
+1000,virtual,4.673,0.0079,0.235,0.0079,apoiada
+1000,async,4.685,0.0079,0.234,0.0079,apoiada
+2000,virtual,8.466,0.0079,0.131,0.0079,apoiada
+2000,async,8.471,0.0079,0.128,0.0079,apoiada

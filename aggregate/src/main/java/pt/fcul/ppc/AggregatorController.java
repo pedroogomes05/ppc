@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +43,23 @@ public class AggregatorController {
     @Value("${stub.url:http://localhost:8080/stub}")
     private String stubUrl;
 
+    /** Distribuições de latência aceites pelo stub (RQ2). */
+    private static final Set<String> LATENCY_DISTS = Set.of("fixed", "uniform", "tail");
+
+    /**
+     * URI da chamada ao stub. O parâmetro "dist" (RQ2) é apenas reencaminhado ao stub,
+     * da mesma forma nos três modos; sem ele, o stub usa o atraso fixo (cenário da RQ1).
+     */
+    private URI stubUri(String dist) {
+        if (dist == null || dist.isBlank()) {
+            return URI.create(stubUrl);
+        }
+        if (!LATENCY_DISTS.contains(dist)) {
+            throw new IllegalArgumentException("dist inválido: " + dist);
+        }
+        return URI.create(stubUrl + "?dist=" + dist);
+    }
+
     public AggregatorController(HttpClient httpClient, ExecutorService virtualThreadExecutor) {
         this.httpClient = httpClient;
         this.virtualThreadExecutor = virtualThreadExecutor;
@@ -65,8 +84,9 @@ public class AggregatorController {
     //   que uma thread fique livre — o que faz a latência disparar (p99 alto).
     // =========================================================================
     @GetMapping("/platform")
-    public Map<String, Object> handlePlatform() throws IOException, InterruptedException {
-        return doWork("platform");
+    public Map<String, Object> handlePlatform(
+            @RequestParam(name = "dist", required = false) String dist) throws IOException, InterruptedException {
+        return doWork("platform", dist);
     }
 
 
@@ -93,13 +113,14 @@ public class AggregatorController {
     //   apenas por carrier threads disponíveis (que são libertados no I/O).
     // =========================================================================
     @GetMapping("/virtual")
-    public CompletableFuture<Map<String, Object>> handleVirtual() {
+    public CompletableFuture<Map<String, Object>> handleVirtual(
+            @RequestParam(name = "dist", required = false) String dist) {
         String requestThread = Thread.currentThread().toString();
         log.info("[virtual] Pedido recebido | requestThread={}", requestThread);
 
         return CompletableFuture.supplyAsync(() -> {
             try {
-                Map<String, Object> result = new HashMap<>(doWork("virtual"));
+                Map<String, Object> result = new HashMap<>(doWork("virtual", dist));
                 result.put("threadRequest", requestThread);
                 return result;
             } catch (InterruptedException e) {
@@ -138,13 +159,14 @@ public class AggregatorController {
     //   no início (para lançar o pedido) e no fim (para enviar a resposta).
     // =========================================================================
     @GetMapping("/async")
-    public CompletableFuture<Map<String, Object>> handleAsync() {
+    public CompletableFuture<Map<String, Object>> handleAsync(
+            @RequestParam(name = "dist", required = false) String dist) {
         // Capturamos a thread AGORA — antes de qualquer coisa assíncrona
         String requestThread = Thread.currentThread().toString();
         log.info("[async] Pedido recebido | thread={}", requestThread);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(stubUrl))
+                .uri(stubUri(dist))
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();
@@ -183,12 +205,12 @@ public class AggregatorController {
     //   3. Medir tempo decorrido (System.nanoTime() para precisão)
     //   4. Devolver resultado com metadados da thread
     // =========================================================================
-    private Map<String, Object> doWork(String mode) throws IOException, InterruptedException {
+    private Map<String, Object> doWork(String mode, String dist) throws IOException, InterruptedException {
         String threadName = Thread.currentThread().toString();
         log.info("[{}] Pedido recebido | thread={}", mode, threadName);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(stubUrl))
+                .uri(stubUri(dist))
                 .timeout(Duration.ofSeconds(10))
                 .GET()
                 .build();

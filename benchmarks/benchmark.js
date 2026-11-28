@@ -26,6 +26,13 @@ const TOMCAT_MAX_THREADS = Number.parseInt(__ENV.TOMCAT_MAX_THREADS || '200', 10
 const WARMUP_SECONDS = Number.parseInt(__ENV.WARMUP_SECONDS || '10', 10);
 const MEASUREMENT_SECONDS = Number.parseInt(__ENV.MEASUREMENT_SECONDS || '30', 10);
 const REQUEST_TIMEOUT = '15s';
+// RQ2 (latência): distribuição do atraso do stub — fixed | uniform | tail.
+// Vazio = sem parâmetro (stub usa o atraso fixo; idêntico ao cenário da RQ1).
+const LATENCY = (__ENV.LATENCY || '').trim().toLowerCase();
+if (LATENCY && !['fixed', 'uniform', 'tail'].includes(LATENCY)) {
+    throw new Error(`LATENCY inválido: ${LATENCY} (usar fixed, uniform ou tail)`);
+}
+const QUERY = LATENCY ? `?dist=${LATENCY}` : '';
 const RESULTS_DIR = (__ENV.RESULTS_DIR || 'results/raw_rq1')
     .replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '');
@@ -64,7 +71,7 @@ export default function () {
     const elapsedMs = Date.now() - exec.scenario.startTime;
     const phase = elapsedMs < WARMUP_SECONDS * 1000 ? 'warmup' : 'measure';
 
-    const res = http.get(`${BASE_URL}/aggregate/${MODE}`, {
+    const res = http.get(`${BASE_URL}/aggregate/${MODE}${QUERY}`, {
         timeout: REQUEST_TIMEOUT,
         tags: { phase },
     });
@@ -111,6 +118,7 @@ export function handleSummary(data) {
         vus: VUS,
         base_url: BASE_URL,
         stub_delay_ms: STUB_DELAY_MS,
+        latency_dist: LATENCY || 'fixed',
         tomcat_max_threads: TOMCAT_MAX_THREADS,
         warmup_duration_s: WARMUP_SECONDS,
         measurement_duration_s: MEASUREMENT_SECONDS,
@@ -134,10 +142,11 @@ export function handleSummary(data) {
         },
     };
 
-    const outputFile = `${RESULTS_DIR}/${RUN_ID}_${MODE}_vus${VUS}.json`;
+    const latencySuffix = LATENCY ? `_lat${LATENCY}` : '';
+    const outputFile = `${RESULTS_DIR}/${RUN_ID}_${MODE}_vus${VUS}${latencySuffix}.json`;
     const output = JSON.stringify(summary, null, 2);
 
-    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs (${RUN_ID}) ===`);
+    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs, latência ${LATENCY || 'fixed'} (${RUN_ID}) ===`);
     console.log(`Throughput : ${summary.throughput} req/s (ok: ${summary.throughput_ok} req/s)`);
     console.log(`Latência   : p50=${summary.p50_ms}ms  p95=${summary.p95_ms}ms  p99=${summary.p99_ms}ms`);
     console.log(`Erros      : ${summary.error_rate}% | ${JSON.stringify(summary.errors)}`);

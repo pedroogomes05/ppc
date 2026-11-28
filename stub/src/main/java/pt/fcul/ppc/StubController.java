@@ -28,22 +28,40 @@ public class StubController {
 
     private static final Logger log = LoggerFactory.getLogger(StubController.class);
 
-    /** Atraso padrão em ms, lido de application.properties (stub.delay-ms=50) */
+    /** Atraso padrão (e média das distribuições) em ms, lido de application.properties. */
     @Value("${stub.delay-ms:50}")
     private long defaultDelayMs;
+
+    /** UNIFORM: o atraso varia entre delay-ms - spread e delay-ms + spread. */
+    @Value("${stub.uniform.spread-ms:500}")
+    private long uniformSpreadMs;
+
+    /** TAIL: desvio-padrão do logaritmo da log-normal (controla o comprimento da cauda). */
+    @Value("${stub.tail.sigma:0.8}")
+    private double tailSigma;
+
+    /** TAIL: atraso máximo (abaixo do timeout de 10 s do agregador). */
+    @Value("${stub.tail.max-ms:8000}")
+    private long tailMaxMs;
 
     /**
      * Simula uma chamada a um serviço externo com latência artificial.
      *
      * @param delayMs atraso em ms a aplicar neste pedido;
      *                se não for fornecido usa stub.delay-ms do application.properties
+     * @param dist    distribuição do atraso: fixed (omissão), uniform ou tail (ver LatencyModel);
+     *                ignorado se delayMs for fornecido
      * @return JSON com informação do pedido
      */
     @GetMapping
     public Map<String, Object> handle(
-            @RequestParam(name = "delayMs", required = false) Long delayMs) throws InterruptedException {
+            @RequestParam(name = "delayMs", required = false) Long delayMs,
+            @RequestParam(name = "dist", required = false) String dist) throws InterruptedException {
 
-        long actualDelay = (delayMs != null) ? delayMs : defaultDelayMs;
+        LatencyModel model = LatencyModel.parse(dist);
+        long actualDelay = (delayMs != null)
+                ? delayMs
+                : model.sampleMs(defaultDelayMs, uniformSpreadMs, tailSigma, tailMaxMs);
         String threadName = Thread.currentThread().toString();
 
         log.info("Stub recebeu pedido | delay={}ms | thread={}", actualDelay, threadName);
@@ -56,6 +74,7 @@ public class StubController {
         return Map.of(
                 "service",   "stub",
                 "delayMs",   actualDelay,
+                "dist",      model.name().toLowerCase(),
                 "timestamp", Instant.now().toString(),
                 "thread",    threadName,
                 "message",   "OK"

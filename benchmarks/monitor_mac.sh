@@ -6,6 +6,7 @@
 # Uso:  ./monitor_mac.sh            (escreve em results/rq1_final/)
 
 cd "$(dirname "$0")"
+export LC_ALL=C  # garante ponto decimal no %cpu (o locale pt usa vírgula e parte o CSV)
 OUT_DIR="results/rq1_final"
 mkdir -p "$OUT_DIR"
 OUT="$OUT_DIR/mac_monitor_$(date -u +%Y%m%d_%H%M%S).csv"
