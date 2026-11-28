@@ -1,4 +1,9 @@
-﻿$MODES = @('platform', 'virtual', 'async')
+﻿param(
+    # IP do Mac na rede (muda com o Wi-Fi). Ex.: .\run_all.ps1 -BaseUrl http://192.168.1.38:8081
+    [string]$BaseUrl = 'http://192.168.1.38:8081'
+)
+
+$MODES = @('platform', 'virtual', 'async')
 $VUS_LEVELS = @(10, 100, 500, 1000, 2000)
 $REPETITIONS = 5
 $WARMUP_SECONDS = 10
@@ -7,8 +12,7 @@ $PAUSE_BETWEEN_RUNS_SECONDS = 3
 $STUB_DELAY_MS = 1000
 $TOMCAT_MAX_THREADS = 200
 
-# Change this if the Mac's LAN address changes. Do not add a trailing slash.
-$BASE_URL = 'http://192.168.1.191:8081'
+$BASE_URL = $BaseUrl
 $BASE_URL = $BASE_URL.TrimEnd('/')
 
 $RESULTS_RELATIVE = 'results/rq1_final'

@@ -14,7 +14,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +45,28 @@ public class AggregatorController {
 
     @Value("${stub.url:http://localhost:8080/stub}")
     private String stubUrl;
+
+    /** RQ2 (CPU): limite da contagem de primos por nível; calibrar em application.properties. */
+    @Value("${cpu.moderate-limit:50000}")
+    private int cpuModerateLimit;
+
+    @Value("${cpu.high-limit:300000}")
+    private int cpuHighLimit;
+
+    /**
+     * Converte o nível de CPU pedido (none | moderate | high) no limite da contagem
+     * de primos. Sem parâmetro = none (cenário da RQ1).
+     */
+    private int cpuLimit(String cpu) {
+        if (cpu == null || cpu.isBlank() || cpu.equals("none")) {
+            return 0;
+        }
+        return switch (cpu) {
+            case "moderate" -> cpuModerateLimit;
+            case "high" -> cpuHighLimit;
+            default -> throw new IllegalArgumentException("cpu inválido: " + cpu);
+        };
+    }
 
     /** Distribuições de latência aceites pelo stub (RQ2). */
     private static final Set<String> LATENCY_DISTS = Set.of("fixed", "uniform", "tail");
@@ -85,8 +110,9 @@ public class AggregatorController {
     // =========================================================================
     @GetMapping("/platform")
     public Map<String, Object> handlePlatform(
-            @RequestParam(name = "dist", required = false) String dist) throws IOException, InterruptedException {
-        return doWork("platform", dist);
+            @RequestParam(name = "dist", required = false) String dist,
+            @RequestParam(name = "cpu", required = false) String cpu) throws IOException, InterruptedException {
+        return doWork("platform", dist, cpuLimit(cpu));
     }
 
 
@@ -114,13 +140,15 @@ public class AggregatorController {
     // =========================================================================
     @GetMapping("/virtual")
     public CompletableFuture<Map<String, Object>> handleVirtual(
-            @RequestParam(name = "dist", required = false) String dist) {
+            @RequestParam(name = "dist", required = false) String dist,
+            @RequestParam(name = "cpu", required = false) String cpu) {
+        int cpuLimit = cpuLimit(cpu);
         String requestThread = Thread.currentThread().toString();
         log.info("[virtual] Pedido recebido | requestThread={}", requestThread);
 
         return CompletableFuture.supplyAsync(() -> {
             try {
-                Map<String, Object> result = new HashMap<>(doWork("virtual", dist));
+                Map<String, Object> result = new HashMap<>(doWork("virtual", dist, cpuLimit));
                 result.put("threadRequest", requestThread);
                 return result;
             } catch (InterruptedException e) {
@@ -160,7 +188,9 @@ public class AggregatorController {
     // =========================================================================
     @GetMapping("/async")
     public CompletableFuture<Map<String, Object>> handleAsync(
-            @RequestParam(name = "dist", required = false) String dist) {
+            @RequestParam(name = "dist", required = false) String dist,
+            @RequestParam(name = "cpu", required = false) String cpu) {
+        int cpuLimit = cpuLimit(cpu);
         // Capturamos a thread AGORA — antes de qualquer coisa assíncrona
         String requestThread = Thread.currentThread().toString();
         log.info("[async] Pedido recebido | thread={}", requestThread);
@@ -183,6 +213,10 @@ public class AggregatorController {
                     long elapsedMs = (System.nanoTime() - start) / 1_000_000;
                     String completionThread = Thread.currentThread().toString();
 
+                    // RQ2 (CPU): o trabalho corre aqui, no thenApply, ou seja, na thread
+                    // do HttpClient que completou a resposta (forma natural deste modelo).
+                    long primes = CpuWork.countPrimes(cpuLimit);
+
                     log.info("[async] Resposta recebida | elapsedMs={} | completionThread={}",
                             elapsedMs, completionThread);
 
@@ -192,7 +226,8 @@ public class AggregatorController {
                             "threadCompletion", completionThread, // thread do HttpClient (processou a resposta)
                             "elapsedMs",        elapsedMs,
                             "stubStatus",       response.statusCode(),
-                            "stubResponse",     response.body()
+                            "stubResponse",     response.body(),
+                            "primes",           primes
                     );
                 });
     }
@@ -205,7 +240,7 @@ public class AggregatorController {
     //   3. Medir tempo decorrido (System.nanoTime() para precisão)
     //   4. Devolver resultado com metadados da thread
     // =========================================================================
-    private Map<String, Object> doWork(String mode, String dist) throws IOException, InterruptedException {
+    private Map<String, Object> doWork(String mode, String dist, int cpuLimit) throws IOException, InterruptedException {
         String threadName = Thread.currentThread().toString();
         log.info("[{}] Pedido recebido | thread={}", mode, threadName);
 
@@ -222,6 +257,10 @@ public class AggregatorController {
 
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
+        // RQ2 (CPU): trabalho de CPU depois da resposta, na mesma thread do pedido
+        // (thread do Tomcat no modo platform; virtual thread no modo virtual).
+        long primes = CpuWork.countPrimes(cpuLimit);
+
         log.info("[{}] Resposta recebida | elapsedMs={} | thread={}", mode, elapsedMs, threadName);
 
         return Map.of(
@@ -229,7 +268,50 @@ public class AggregatorController {
                 "thread",       threadName,
                 "elapsedMs",    elapsedMs,
                 "stubStatus",   response.statusCode(),
-                "stubResponse", response.body()
+                "stubResponse", response.body(),
+                "primes",       primes
         );
+    }
+
+    // =========================================================================
+    // Calibração do trabalho de CPU (RQ2) — NÃO usar durante as medições.
+    //
+    // GET /aggregate/calibrate            -> tabela para vários limites
+    // GET /aggregate/calibrate?limit=N    -> só o limite N
+    //
+    // Mede, numa única thread e sem concorrência, quanto custa countPrimes(limit)
+    // neste processador: aquecimento (JIT) e depois 30 medições com nanoTime(),
+    // devolvendo a mediana em ms (como nas aulas: warm-up + mediana).
+    // =========================================================================
+    @GetMapping("/calibrate")
+    public Map<String, Object> calibrate(@RequestParam(name = "limit", required = false) Integer limit) {
+        List<Integer> limits = (limit != null)
+                ? List.of(limit)
+                : List.of(10_000, 20_000, 50_000, 100_000, 200_000, 300_000, 500_000);
+
+        long sink = 0;
+        for (int i = 0; i < 300; i++) {          // aquecimento do JIT
+            sink += CpuWork.countPrimes(20_000);
+        }
+
+        Map<String, Object> medianMsByLimit = new LinkedHashMap<>();
+        for (int lim : limits) {
+            double[] times = new double[30];
+            for (int i = 0; i < times.length; i++) {
+                long start = System.nanoTime();
+                sink += CpuWork.countPrimes(lim);
+                times[i] = (System.nanoTime() - start) / 1_000_000.0;
+            }
+            Arrays.sort(times);
+            medianMsByLimit.put(String.valueOf(lim), Math.round(times[times.length / 2] * 100) / 100.0);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+        result.put("configuredModerateLimit", cpuModerateLimit);
+        result.put("configuredHighLimit", cpuHighLimit);
+        result.put("medianMsByLimit", medianMsByLimit);
+        result.put("sink", sink);                // consome o resultado (evita DCE)
+        return result;
     }
 }

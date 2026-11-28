@@ -32,7 +32,15 @@ const LATENCY = (__ENV.LATENCY || '').trim().toLowerCase();
 if (LATENCY && !['fixed', 'uniform', 'tail'].includes(LATENCY)) {
     throw new Error(`LATENCY inválido: ${LATENCY} (usar fixed, uniform ou tail)`);
 }
-const QUERY = LATENCY ? `?dist=${LATENCY}` : '';
+// RQ2 (CPU): trabalho de CPU por pedido — none | moderate | high. Vazio = none (RQ1).
+const CPU = (__ENV.CPU || '').trim().toLowerCase();
+if (CPU && !['none', 'moderate', 'high'].includes(CPU)) {
+    throw new Error(`CPU inválido: ${CPU} (usar none, moderate ou high)`);
+}
+const QUERY_PARAMS = [];
+if (LATENCY) QUERY_PARAMS.push(`dist=${LATENCY}`);
+if (CPU) QUERY_PARAMS.push(`cpu=${CPU}`);
+const QUERY = QUERY_PARAMS.length ? `?${QUERY_PARAMS.join('&')}` : '';
 const RESULTS_DIR = (__ENV.RESULTS_DIR || 'results/raw_rq1')
     .replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '');
@@ -119,6 +127,7 @@ export function handleSummary(data) {
         base_url: BASE_URL,
         stub_delay_ms: STUB_DELAY_MS,
         latency_dist: LATENCY || 'fixed',
+        cpu_level: CPU || 'none',
         tomcat_max_threads: TOMCAT_MAX_THREADS,
         warmup_duration_s: WARMUP_SECONDS,
         measurement_duration_s: MEASUREMENT_SECONDS,
@@ -142,11 +151,11 @@ export function handleSummary(data) {
         },
     };
 
-    const latencySuffix = LATENCY ? `_lat${LATENCY}` : '';
+    const latencySuffix = (LATENCY ? `_lat${LATENCY}` : '') + (CPU ? `_cpu${CPU}` : '');
     const outputFile = `${RESULTS_DIR}/${RUN_ID}_${MODE}_vus${VUS}${latencySuffix}.json`;
     const output = JSON.stringify(summary, null, 2);
 
-    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs, latência ${LATENCY || 'fixed'} (${RUN_ID}) ===`);
+    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs, latência ${LATENCY || 'fixed'}, CPU ${CPU || 'none'} (${RUN_ID}) ===`);
     console.log(`Throughput : ${summary.throughput} req/s (ok: ${summary.throughput_ok} req/s)`);
     console.log(`Latência   : p50=${summary.p50_ms}ms  p95=${summary.p95_ms}ms  p99=${summary.p99_ms}ms`);
     console.log(`Erros      : ${summary.error_rate}% | ${JSON.stringify(summary.errors)}`);

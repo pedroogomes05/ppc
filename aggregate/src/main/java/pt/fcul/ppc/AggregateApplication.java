@@ -17,7 +17,7 @@ public class AggregateApplication {
     }
 
     /**
-     * HttpClient partilhado (thread-safe) para chamadas ao stub.
+     * HttpClient partilhado (thread-safe) para chamadas ao stub. 
      * Usa connectTimeout de 5s para falhar depressa se o stub não estiver a correr.
      */
     @Bean
