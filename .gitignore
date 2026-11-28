@@ -22,3 +22,6 @@ preliminary/build/
 
 # Resultados de testes de diagnóstico (não fazem parte da série)
 benchmarks/results/debug/
+
+# Logs dos serviços (start_services.sh)
+logs/

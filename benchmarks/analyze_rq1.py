@@ -9,12 +9,13 @@ Lê um JSON por execução em results/rq1_final/ e produz:
   4. Tamanho do efeito: rácio das medianas ("speedup") com IC 95% por bootstrap.
   5. Veredito sobre a H1 por nível de VUs.
 
-Uso:  python analyze_rq1.py
+Uso:  python analyze_rq1.py [série]     (por omissão: rq1; ex.: rq1_final = série de 5 repetições)
 Requer: pandas, numpy, matplotlib, scipy
 """
 
 import json
 import os
+import sys
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
@@ -23,9 +24,10 @@ import pandas as pd
 from scipy.stats import mannwhitneyu
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-RAW_DIR = os.path.join(BASE_DIR, 'results', 'rq1_final')
+SERIES = sys.argv[1] if len(sys.argv) > 1 else 'rq1'
+RAW_DIR = os.path.join(BASE_DIR, 'results', SERIES)
 OUT_DIR = os.path.join(RAW_DIR, 'analysis')
-FIG_DIR = os.path.join(BASE_DIR, 'results', 'figures', 'rq1_final')
+FIG_DIR = os.path.join(BASE_DIR, 'results', 'figures', SERIES)
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(FIG_DIR, exist_ok=True)
 

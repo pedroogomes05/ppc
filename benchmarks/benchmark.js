@@ -25,7 +25,9 @@ const STUB_DELAY_MS = Number.parseInt(__ENV.STUB_DELAY_MS || '1000', 10);
 const TOMCAT_MAX_THREADS = Number.parseInt(__ENV.TOMCAT_MAX_THREADS || '200', 10);
 const WARMUP_SECONDS = Number.parseInt(__ENV.WARMUP_SECONDS || '10', 10);
 const MEASUREMENT_SECONDS = Number.parseInt(__ENV.MEASUREMENT_SECONDS || '30', 10);
-const REQUEST_TIMEOUT = '15s';
+// 30 s: com latência em cauda longa, o platform pode somar ~4-6 s de fila a um
+// atraso do stub de até 8 s; 15 s ficaria demasiado perto do limite.
+const REQUEST_TIMEOUT = '30s';
 // RQ2 (latência): distribuição do atraso do stub — fixed | uniform | tail.
 // Vazio = sem parâmetro (stub usa o atraso fixo; idêntico ao cenário da RQ1).
 const LATENCY = (__ENV.LATENCY || '').trim().toLowerCase();
@@ -68,7 +70,7 @@ export const options = {
                 { duration: `${MEASUREMENT_SECONDS}s`, target: VUS }, // steady measurement
             ],
             gracefulRampDown: '0s',
-            gracefulStop: '20s', // let in-flight requests (timeout 15s) finish
+            gracefulStop: '35s', // let in-flight requests (timeout 30s) finish
         },
     },
     summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(50)', 'p(95)', 'p(99)'],

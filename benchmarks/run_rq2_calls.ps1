@@ -49,6 +49,19 @@ try {
     exit 1
 }
 
+# Aquecimento inicial (descartado): uma execução de 500 VUs por modo, no cenário
+# base, para a JVM dos serviços acabados de arrancar não estar fria na 1.ª medição.
+Write-Host ''
+Write-Host '[AQUECIMENTO] 1 execução por modo, descartada (~2 min)...' -ForegroundColor Yellow
+New-Item -ItemType Directory -Path (Join-Path $SCRIPT_DIR 'results\debug') -Force | Out-Null
+foreach ($mode in $MODES) {
+    $warmArgs = @('run', '--quiet',
+        '--env', "MODE=$mode", '--env', 'VUS=500', '--env', "BASE_URL=$BASE_URL",
+        '--env', 'RUN_ID=warmup', '--env', 'RESULTS_DIR=results/debug', 'benchmark.js')
+    & $K6 @warmArgs | Out-Null
+    Write-Host "[AQUECIMENTO] $mode concluído"
+}
+
 # Build the full experiment matrix, then randomize the order of all conditions.
 $cases = @()
 foreach ($repetition in 1..$REPETITIONS) {

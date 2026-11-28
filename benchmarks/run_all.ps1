@@ -5,7 +5,7 @@
 
 $MODES = @('platform', 'virtual', 'async')
 $VUS_LEVELS = @(10, 100, 500, 1000, 2000)
-$REPETITIONS = 5
+$REPETITIONS = 10
 $WARMUP_SECONDS = 10
 $MEASUREMENT_SECONDS = 30
 $PAUSE_BETWEEN_RUNS_SECONDS = 3
@@ -15,7 +15,7 @@ $TOMCAT_MAX_THREADS = 200
 $BASE_URL = $BaseUrl
 $BASE_URL = $BASE_URL.TrimEnd('/')
 
-$RESULTS_RELATIVE = 'results/rq1_final'
+$RESULTS_RELATIVE = 'results/rq1'
 $SCRIPT_DIR = $PSScriptRoot
 $RESULTS_PATH = Join-Path $SCRIPT_DIR ($RESULTS_RELATIVE -replace '/', '\')
 
@@ -33,7 +33,7 @@ Set-Location $SCRIPT_DIR
 New-Item -ItemType Directory -Path $RESULTS_PATH -Force | Out-Null
 
 Write-Host '============================================' -ForegroundColor Cyan
-Write-Host '  PPC -- Benchmark de Modelos de Concorrencia' -ForegroundColor Cyan
+Write-Host '  PPC -- RQ1: concorrencia (10, 100, 500, 1000, 2000 VUs)' -ForegroundColor Cyan
 Write-Host '============================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -46,6 +46,19 @@ try {
     Write-Host "        $($_.Exception.Message)" -ForegroundColor DarkRed
     Write-Host '        Confirma que o stub e o agregador estão a correr no Mac.' -ForegroundColor Red
     exit 1
+}
+
+# Aquecimento inicial (descartado): uma execução de 500 VUs por modo, no cenário
+# base, para a JVM dos serviços acabados de arrancar não estar fria na 1.ª medição.
+Write-Host ''
+Write-Host '[AQUECIMENTO] 1 execução por modo, descartada (~2 min)...' -ForegroundColor Yellow
+New-Item -ItemType Directory -Path (Join-Path $SCRIPT_DIR 'results\debug') -Force | Out-Null
+foreach ($mode in $MODES) {
+    $warmArgs = @('run', '--quiet',
+        '--env', "MODE=$mode", '--env', 'VUS=500', '--env', "BASE_URL=$BASE_URL",
+        '--env', 'RUN_ID=warmup', '--env', 'RESULTS_DIR=results/debug', 'benchmark.js')
+    & $K6 @warmArgs | Out-Null
+    Write-Host "[AQUECIMENTO] $mode concluído"
 }
 
 # Build the full experiment matrix, then randomize the order of all conditions.
