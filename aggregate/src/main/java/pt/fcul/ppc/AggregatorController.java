@@ -2,6 +2,7 @@ package pt.fcul.ppc;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,7 +24,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 
 /**
  * Agregador — compara três modelos de concorrência no mesmo endpoint base.
@@ -42,6 +46,7 @@ public class AggregatorController {
 
     private final HttpClient httpClient;
     private final ExecutorService virtualThreadExecutor;
+    private final ExecutorService platformFanOutExecutor;
 
     @Value("${stub.url:http://localhost:8080/stub}")
     private String stubUrl;
@@ -85,9 +90,31 @@ public class AggregatorController {
         return URI.create(stubUrl + "?dist=" + dist);
     }
 
-    public AggregatorController(HttpClient httpClient, ExecutorService virtualThreadExecutor) {
+    public AggregatorController(HttpClient httpClient,
+                                @Qualifier("virtualThreadExecutor") ExecutorService virtualThreadExecutor,
+                                @Qualifier("platformFanOutExecutor") ExecutorService platformFanOutExecutor) {
         this.httpClient = httpClient;
         this.virtualThreadExecutor = virtualThreadExecutor;
+        this.platformFanOutExecutor = platformFanOutExecutor;
+    }
+
+    /** RQ2 (chamadas por pedido): nº de chamadas ao stub; sem parâmetro = 1 (RQ1). */
+    private static int callCount(Integer calls) {
+        if (calls == null) {
+            return 1;
+        }
+        if (calls < 1 || calls > 10) {
+            throw new IllegalArgumentException("calls inválido: " + calls);
+        }
+        return calls;
+    }
+
+    private HttpRequest stubRequest(String dist) {
+        return HttpRequest.newBuilder()
+                .uri(stubUri(dist))
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
     }
 
     // =========================================================================
@@ -111,7 +138,14 @@ public class AggregatorController {
     @GetMapping("/platform")
     public Map<String, Object> handlePlatform(
             @RequestParam(name = "dist", required = false) String dist,
-            @RequestParam(name = "cpu", required = false) String cpu) throws IOException, InterruptedException {
+            @RequestParam(name = "cpu", required = false) String cpu,
+            @RequestParam(name = "calls", required = false) Integer calls) throws IOException, InterruptedException {
+        int n = callCount(calls);
+        if (n > 1) {
+            // RQ2: a thread do Tomcat entrega as n chamadas ao pool de platform threads
+            // e fica BLOQUEADA à espera de todas.
+            return doFanOut("platform", dist, cpuLimit(cpu), n, platformFanOutExecutor);
+        }
         return doWork("platform", dist, cpuLimit(cpu));
     }
 
@@ -141,14 +175,19 @@ public class AggregatorController {
     @GetMapping("/virtual")
     public CompletableFuture<Map<String, Object>> handleVirtual(
             @RequestParam(name = "dist", required = false) String dist,
-            @RequestParam(name = "cpu", required = false) String cpu) {
+            @RequestParam(name = "cpu", required = false) String cpu,
+            @RequestParam(name = "calls", required = false) Integer calls) {
         int cpuLimit = cpuLimit(cpu);
+        int n = callCount(calls);
         String requestThread = Thread.currentThread().toString();
         log.info("[virtual] Pedido recebido | requestThread={}", requestThread);
 
         return CompletableFuture.supplyAsync(() -> {
             try {
-                Map<String, Object> result = new HashMap<>(doWork("virtual", dist, cpuLimit));
+                // RQ2: com n > 1, cada chamada corre na sua própria virtual thread.
+                Map<String, Object> result = new HashMap<>(n > 1
+                        ? doFanOut("virtual", dist, cpuLimit, n, virtualThreadExecutor)
+                        : doWork("virtual", dist, cpuLimit));
                 result.put("threadRequest", requestThread);
                 return result;
             } catch (InterruptedException e) {
@@ -189,8 +228,13 @@ public class AggregatorController {
     @GetMapping("/async")
     public CompletableFuture<Map<String, Object>> handleAsync(
             @RequestParam(name = "dist", required = false) String dist,
-            @RequestParam(name = "cpu", required = false) String cpu) {
+            @RequestParam(name = "cpu", required = false) String cpu,
+            @RequestParam(name = "calls", required = false) Integer calls) {
         int cpuLimit = cpuLimit(cpu);
+        int n = callCount(calls);
+        if (n > 1) {
+            return asyncFanOut(dist, cpuLimit, n);
+        }
         // Capturamos a thread AGORA — antes de qualquer coisa assíncrona
         String requestThread = Thread.currentThread().toString();
         log.info("[async] Pedido recebido | thread={}", requestThread);
@@ -271,6 +315,83 @@ public class AggregatorController {
                 "stubResponse", response.body(),
                 "primes",       primes
         );
+    }
+
+    // =========================================================================
+    // RQ2 — várias chamadas ao stub por pedido, EM PARALELO (fan-out).
+    // Cada modelo usa a sua forma natural:
+    //   platform: n tarefas num pool de platform threads (cached) + Future.get()
+    //   virtual : n tarefas, cada uma na sua virtual thread       + Future.get()
+    //   async   : n sendAsync() + CompletableFuture.allOf()  (nenhuma thread espera)
+    // O trabalho de CPU (se houver) é feito uma vez, depois de chegarem todas.
+    // =========================================================================
+    private Map<String, Object> doFanOut(String mode, String dist, int cpuLimit, int calls,
+                                         ExecutorService executor) throws IOException, InterruptedException {
+        HttpRequest request = stubRequest(dist);
+        long start = System.nanoTime();
+
+        List<Future<HttpResponse<String>>> futures = new ArrayList<>(calls);
+        for (int i = 0; i < calls; i++) {
+            futures.add(executor.submit(() -> httpClient.send(request, HttpResponse.BodyHandlers.ofString())));
+        }
+
+        List<Integer> statuses = new ArrayList<>(calls);
+        List<String> bodies = new ArrayList<>(calls);
+        try {
+            for (Future<HttpResponse<String>> future : futures) {
+                HttpResponse<String> response = future.get();   // BLOQUEANTE
+                statuses.add(response.statusCode());
+                bodies.add(response.body());
+            }
+        } catch (ExecutionException e) {
+            throw new IOException("Falha numa chamada ao stub", e.getCause());
+        }
+
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+        long primes = CpuWork.countPrimes(cpuLimit);
+
+        return Map.of(
+                "mode",          mode,
+                "calls",         calls,
+                "thread",        Thread.currentThread().toString(),
+                "elapsedMs",     elapsedMs,
+                "stubStatuses",  statuses,
+                "stubResponses", bodies,
+                "primes",        primes
+        );
+    }
+
+    private CompletableFuture<Map<String, Object>> asyncFanOut(String dist, int cpuLimit, int calls) {
+        HttpRequest request = stubRequest(dist);
+        long start = System.nanoTime();
+
+        List<CompletableFuture<HttpResponse<String>>> futures = new ArrayList<>(calls);
+        for (int i = 0; i < calls; i++) {
+            futures.add(httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString()));
+        }
+
+        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
+                .thenApply(ignored -> {
+                    List<Integer> statuses = new ArrayList<>(calls);
+                    List<String> bodies = new ArrayList<>(calls);
+                    for (CompletableFuture<HttpResponse<String>> future : futures) {
+                        HttpResponse<String> response = future.join();   // já concluído
+                        statuses.add(response.statusCode());
+                        bodies.add(response.body());
+                    }
+                    long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+                    long primes = CpuWork.countPrimes(cpuLimit);   // na thread que completou
+
+                    return Map.<String, Object>of(
+                            "mode",             "async",
+                            "calls",            calls,
+                            "threadCompletion", Thread.currentThread().toString(),
+                            "elapsedMs",        elapsedMs,
+                            "stubStatuses",     statuses,
+                            "stubResponses",    bodies,
+                            "primes",           primes
+                    );
+                });
     }
 
     // =========================================================================

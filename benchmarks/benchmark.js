@@ -37,9 +37,15 @@ const CPU = (__ENV.CPU || '').trim().toLowerCase();
 if (CPU && !['none', 'moderate', 'high'].includes(CPU)) {
     throw new Error(`CPU inválido: ${CPU} (usar none, moderate ou high)`);
 }
+// RQ2 (chamadas): nº de chamadas ao stub por pedido, em paralelo. Vazio = 1 (RQ1).
+const CALLS = (__ENV.CALLS || '').trim();
+if (CALLS && !/^(10|[1-9])$/.test(CALLS)) {
+    throw new Error(`CALLS inválido: ${CALLS} (usar 1 a 10)`);
+}
 const QUERY_PARAMS = [];
 if (LATENCY) QUERY_PARAMS.push(`dist=${LATENCY}`);
 if (CPU) QUERY_PARAMS.push(`cpu=${CPU}`);
+if (CALLS) QUERY_PARAMS.push(`calls=${CALLS}`);
 const QUERY = QUERY_PARAMS.length ? `?${QUERY_PARAMS.join('&')}` : '';
 const RESULTS_DIR = (__ENV.RESULTS_DIR || 'results/raw_rq1')
     .replace(/\\/g, '/')
@@ -128,6 +134,7 @@ export function handleSummary(data) {
         stub_delay_ms: STUB_DELAY_MS,
         latency_dist: LATENCY || 'fixed',
         cpu_level: CPU || 'none',
+        calls_per_request: Number.parseInt(CALLS || '1', 10),
         tomcat_max_threads: TOMCAT_MAX_THREADS,
         warmup_duration_s: WARMUP_SECONDS,
         measurement_duration_s: MEASUREMENT_SECONDS,
@@ -151,11 +158,11 @@ export function handleSummary(data) {
         },
     };
 
-    const latencySuffix = (LATENCY ? `_lat${LATENCY}` : '') + (CPU ? `_cpu${CPU}` : '');
+    const latencySuffix = (LATENCY ? `_lat${LATENCY}` : '') + (CPU ? `_cpu${CPU}` : '') + (CALLS ? `_calls${CALLS}` : '');
     const outputFile = `${RESULTS_DIR}/${RUN_ID}_${MODE}_vus${VUS}${latencySuffix}.json`;
     const output = JSON.stringify(summary, null, 2);
 
-    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs, latência ${LATENCY || 'fixed'}, CPU ${CPU || 'none'} (${RUN_ID}) ===`);
+    console.log(`\n=== Resultado: ${MODE} @ ${VUS} VUs, latência ${LATENCY || 'fixed'}, CPU ${CPU || 'none'}, ${CALLS || '1'} chamada(s) (${RUN_ID}) ===`);
     console.log(`Throughput : ${summary.throughput} req/s (ok: ${summary.throughput_ok} req/s)`);
     console.log(`Latência   : p50=${summary.p50_ms}ms  p95=${summary.p95_ms}ms  p99=${summary.p99_ms}ms`);
     console.log(`Erros      : ${summary.error_rate}% | ${JSON.stringify(summary.errors)}`);

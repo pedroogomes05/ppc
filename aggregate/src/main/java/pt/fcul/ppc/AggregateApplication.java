@@ -32,4 +32,14 @@ public class AggregateApplication {
     public ExecutorService virtualThreadExecutor() {
         return Executors.newVirtualThreadPerTaskExecutor();
     }
+
+    /**
+     * RQ2 (chamadas por pedido): pool de PLATFORM threads para as chamadas em paralelo
+     * do modo platform. Sem limite (cached): cria as threads de que precisar, para não
+     * introduzir um gargalo artificial — o custo aparece em threads do SO e memória.
+     */
+    @Bean(destroyMethod = "close")
+    public ExecutorService platformFanOutExecutor() {
+        return Executors.newCachedThreadPool();
+    }
 }
