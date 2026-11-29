@@ -35,7 +35,9 @@ JSTAT="$(dirname "$JAVA_BIN")/jstat"
 
 BG_PIDS=""
 cleanup() {
-    for p in $BG_PIDS; do kill "$p" 2>/dev/null; done
+    # Mata também os filhos (o jstat corre dentro de um subshell; matar só o
+    # subshell deixava o jstat órfão a escrever no ficheiro).
+    for p in $BG_PIDS; do pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done
     echo
     echo "[MONITOR] Parado. Ficheiros em $OUT_DIR/"
     exit 0

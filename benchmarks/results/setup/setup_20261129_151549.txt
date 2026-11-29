@@ -1,0 +1,30 @@
+== Setup do Mac (serviços) ==
+Data (UTC):        2026-11-29 15:15:49
+macOS:             26.3 (25D125)
+Modelo:            Mac17,2
+CPU:               Apple M5
+Núcleos:           10 total; desempenho=4 eficiência=6
+RAM:               32 GB
+Java:              /Users/pedrogomes/Library/Java/JavaVirtualMachines/openjdk-27/Contents/Home/bin/java
+                   openjdk version "27" 2026-09-15
+                   OpenJDK Runtime Environment (build 27+35-2325)
+                   OpenJDK 64-Bit Server VM (build 27+35-2325, mixed mode, sharing)
+Flags da JVM:      -Xms1g -Xmx1g -XX:+UseG1GC
+Maven:             Apache Maven 3.9.16 (2bdd9fddda4b155ebf8000e807eb73fd829a51d5)
+Spring Boot:       3.3.5
+Git commit:        5e130ab (1 ficheiros alterados por commitar)
+Rede:              You are not associated with an AirPort network.
+
+== aggregate/application.properties ==
+server.port=8081
+stub.url=http://localhost:8080/stub
+server.tomcat.threads.max=200
+logging.level.pt.fcul.ppc=WARN
+cpu.moderate-limit=150000
+cpu.high-limit=500000
+
+== stub/application.properties ==
+server.port=8080
+stub.delay-ms=1000
+spring.threads.virtual.enabled=true
+logging.level.pt.fcul.ppc=WARN
