@@ -1,0 +1,32 @@
+{
+  "run_id": "20261129_151902_448_run008",
+  "repetition": 1,
+  "mode": "async",
+  "vus": 1000,
+  "base_url": "http://192.168.1.39:8081",
+  "stub_delay_ms": 1000,
+  "latency_dist": "fixed",
+  "cpu_level": "none",
+  "calls_per_request": 5,
+  "tomcat_max_threads": 200,
+  "warmup_duration_s": 10,
+  "measurement_duration_s": 30,
+  "completed_at_utc": "2026-11-29T15:25:13.830Z",
+  "throughput": 926,
+  "throughput_ok": 926,
+  "p50_ms": 1044.64,
+  "p95_ms": 1227.57,
+  "p99_ms": 1306.38,
+  "avg_ms": 1075.55,
+  "max_ms": 1520.59,
+  "error_rate": 0,
+  "total_requests": 27780,
+  "ok_requests": 27780,
+  "errors": {
+    "timeout": 0,
+    "network": 0,
+    "http_5xx": 0,
+    "other": 0,
+    "warmup_errors": 0
+  }
+}
