@@ -38,7 +38,11 @@ JAVA_MAJOR="$("$JAVA" -version 2>&1 | head -1 | sed -E 's/.*version "([0-9]+).*/
 # --- Maven (do PATH ou o que vem com o IntelliJ) -----------------------------
 MVN="$(command -v mvn || true)"
 if [ -z "$MVN" ]; then
-    for candidate in "/Applications/IntelliJ IDEA"*.app/Contents/plugins/maven/lib/maven3/bin/mvn \
+    # Maven que vem com o IntelliJ (a pasta do plugin é "maven-plugin" nas versões
+    # recentes e "maven" nas antigas).
+    for candidate in "/Applications/IntelliJ IDEA"*.app/Contents/plugins/maven-plugin/lib/maven3/bin/mvn \
+                     "/Applications/IntelliJ IDEA"*.app/Contents/plugins/maven/lib/maven3/bin/mvn \
+                     "$HOME/Applications/IntelliJ IDEA"*.app/Contents/plugins/maven-plugin/lib/maven3/bin/mvn \
                      "$HOME/Applications/IntelliJ IDEA"*.app/Contents/plugins/maven/lib/maven3/bin/mvn; do
         [ -f "$candidate" ] && MVN="$candidate" && break
     done
