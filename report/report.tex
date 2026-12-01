@@ -7,7 +7,10 @@
 \usepackage{array}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
 \raggedbottom % não esticar os espaços verticais para alinhar o fundo das colunas
+\setlength{\emergencystretch}{1.5em} % evita linhas a sair da coluna com nomes de código longos
 
 % Figuras e tabelas geradas por benchmarks/analyze.py
 \graphicspath{{../benchmarks/results/paper/figures/}}
@@ -75,10 +78,99 @@ Os trabalhos anteriores comparam virtual threads com platform threads~\cite{dund
 
 %% ===========================================================================
 \section{Metodologia}\label{sec:method}
-% Passo 4: sistema em estudo, variáveis independentes e dependentes, o que se manteve constante.
+
+A Figura~\ref{fig:architecture} resume o sistema e a topologia do ensaio. Todo o código, os dados em bruto e os scripts que geram as figuras e tabelas deste artigo estão no repositório do projeto~\cite{repogit}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+ box/.style={draw,rounded corners,align=center,minimum height=6mm,text width=62mm},
+ arr/.style={-{Stealth[length=1.5mm]},thick}]
+\node[box,fill=gray!10] (load) {Gerador de carga k6 (Windows, por cabo)\\10 a 2000 clientes em ciclo fechado};
+\node[box,below=7mm of load,fill=blue!8] (agg) {Agregador Spring Boot (:8081), pool Tomcat de 200\\\texttt{/aggregate/\{platform\,|\,virtual\,|\,async\}}\\parâmetros: atraso, chamadas, trabalho de CPU};
+\node[box,below=6mm of agg,fill=green!8] (stub) {Stub HTTP (:8080, virtual threads)\\atraso fixo, uniforme ou log-normal (média 1~s)};
+\node[draw,dashed,rounded corners,inner sep=2.5mm,fit=(agg)(stub),label={[font=\tiny]below:MacBook Pro M5, por Wi-Fi \textbullet\ monitorização: \texttt{ps} e \texttt{jstat} (1~s)}] (mac) {};
+\draw[arr] (load) -- node[right,font=\tiny]{HTTP pela rede local} (agg);
+\draw[arr] ([xshift=-10mm]agg.south) -- node[left,font=\tiny]{1, 3 ou 5 chamadas} ([xshift=-10mm]stub.north);
+\draw[arr] ([xshift=10mm]stub.north) -- node[right,font=\tiny]{resposta JSON} ([xshift=10mm]agg.south);
+\end{tikzpicture}
+\caption{Arquitetura e topologia do ensaio. O agregador e o stub correm na mesma máquina e comunicam por \texttt{localhost}; o gerador de carga corre noutra máquina.}
+\label{fig:architecture}
+\Description{Diagrama com três caixas: o gerador de carga k6 no Windows envia pedidos HTTP ao agregador Spring Boot; o agregador, que corre num MacBook Pro juntamente com o stub, faz 1, 3 ou 5 chamadas ao stub e recebe as respostas em JSON.}
+\end{figure}
+
+\subsection{Sistema em estudo}\label{sec:system}
+
+\paragraph{Gerador de carga:}
+A carga é gerada com o k6~\cite{k6metrics}, numa máquina separada do servidor. Cada utilizador virtual (VU) simula um cliente que envia um pedido, espera pela resposta e, assim que a recebe, envia o pedido seguinte, sem pausa entre pedidos (modelo fechado). Assim, o número de VUs é o número de pedidos em curso em cada instante, a variável da RQ1. O k6 regista a latência de cada pedido, a partir da qual se calculam o throughput e os percentis.
+
+\paragraph{Agregador:}
+O sistema em estudo é um microserviço Spring Boot~3.3.5 que, para cada pedido recebido, chama um serviço externo simulado (o \emph{stub}) e devolve a resposta. Os três modelos são três \emph{endpoints} da mesma aplicação, com o mesmo percurso funcional e o mesmo cliente HTTP (\texttt{java.net.http.\allowbreak HttpClient}, partilhado). No modelo \textbf{platform}, a thread do Tomcat que recebe o pedido faz a chamada bloqueante \texttt{send()} e fica bloqueada até à resposta; o pool do Tomcat foi fixado em 200 threads, o valor por omissão. No modelo \textbf{virtual}, o pedido é entregue a uma nova virtual thread, criada por um executor de uma thread por tarefa, que faz a mesma chamada bloqueante; o \emph{endpoint} devolve um \texttt{Completable\-Future} ao Spring MVC e a thread do Tomcat é libertada de imediato. No modelo \textbf{async}, o pedido ao stub é feito com \texttt{sendAsync()} e a resposta é processada num \texttt{thenApply()}; nenhuma thread fica bloqueada à espera. Os registos (\emph{logs}) por pedido foram desativados durante as medições, para não acrescentarem trabalho de I/O.
+
+\paragraph{Stub:}
+O stub é um segundo serviço Spring Boot que espera um certo tempo e devolve um pequeno JSON. Usa virtual threads, para não ser ele a limitar a carga. O tempo de espera segue uma de três distribuições, escolhidas para terem a mesma média (1~s) e diferirem só na irregularidade:
+\begin{itemize}
+\item \emph{fixa}: sempre 1000~ms, o cenário da RQ1;
+\item \emph{uniforme}: qualquer valor entre 500 e 1500~ms, com igual probabilidade;
+\item \emph{cauda longa}: distribuição log-normal. A maioria dos pedidos é rápida (mediana de cerca de 730~ms), mas 1\% demora mais de 4,7~s. O valor máximo é 8~s, abaixo do timeout de 10~s do agregador.
+\end{itemize}
+Como a média é igual, o tempo total de espera é o mesmo nos três cenários. As diferenças medidas devem-se à irregularidade do atraso, e não a um atraso maior.
+
+\paragraph{Trabalho de CPU:}
+Para simular processamento, cada pedido realiza cálculos depois de receber a resposta do stub: contar os números primos até um limite $N$, como em Pandita~\cite{pandita2024}. O trabalho depende só de $N$ e é igual nos três modelos. Há três níveis:
+\begin{itemize}
+\item \emph{nenhum} ($N = 0$);
+\item \emph{moderado} ($N = 150\,000$, cerca de 3~ms de CPU por pedido): a 1000 VUs, ocupa cerca de metade dos 10 núcleos do servidor;
+\item \emph{elevado} ($N = 500\,000$, cerca de 13~ms): pede mais CPU do que o servidor tem, e o processador, e não o número de threads, passa a ser o limite.
+\end{itemize}
+O cálculo corre na thread que trata a resposta em cada modelo (a thread do Tomcat, a virtual thread, ou a thread do \texttt{HttpClient} no async). O resultado é incluído na resposta, para o compilador JIT não eliminar o cálculo.
+
+\paragraph{Chamadas por pedido:}
+Com mais do que uma chamada, as chamadas ao stub são feitas em paralelo, cada modelo à sua maneira: platform entrega-as a um pool de platform threads sem limite de tamanho (\texttt{Executors.\allowbreak newCachedThreadPool()}) e fica bloqueado à espera de todas; virtual faz cada chamada na sua própria virtual thread; async lança-as com \texttt{sendAsync()} e junta-as com \texttt{CompletableFuture.\allowbreak allOf()}. O pool sem limite evita criar no modelo platform um gargalo artificial, que dependeria do tamanho escolhido para o pool; o custo passa a ser medido em threads do sistema operativo.
+
+\subsection{Desenho experimental}\label{sec:design}
+
+\paragraph{Variáveis independentes:}
+Em todas as experiências varia o modelo de concorrência (platform, virtual, async). Na RQ1 varia o número de clientes concorrentes, com 10, 100, 500, 1000 e 2000 utilizadores virtuais (VUs). Na RQ2 varia-se um fator de cada vez, mantendo os restantes no valor de base, que é o cenário da RQ1 (atraso fixo, uma chamada, sem trabalho de CPU): (a)~a distribuição do atraso do stub (fixa, uniforme, cauda longa); (b)~o número de chamadas por pedido (1, 3, 5); e (c)~o trabalho de CPU por pedido (nenhum, moderado, elevado). Cada série da RQ2 inclui o seu próprio nível de base, medido nas mesmas condições que os restantes. Na RQ2, a concorrência foi fixada em 1000 VUs: a 10 e 100 VUs o pool de 200 threads não satura e os modelos não se distinguem, e a 2000 VUs o próprio ambiente começa a limitar o throughput (Secção~\ref{sec:threats}).
+
+\paragraph{Variáveis dependentes:}
+O throughput (pedidos por segundo), as latências p50, p95 e p99 do lado do cliente e a taxa de erros. Como medidas de apoio, regista-se o uso de recursos do agregador e do stub: CPU, memória residente (RSS), número de threads do sistema operativo, heap usado e recolhas de lixo.
+
+\paragraph{Constantes:}
+Mantiveram-se iguais em todas as execuções o hardware e a topologia (Figura~\ref{fig:architecture}), a versão e as flags da JVM, a versão do Spring Boot, o tamanho do pool do Tomcat, o cliente HTTP e os seus timeouts, o conteúdo das respostas e o protocolo de medição.
+
+\subsection{Protocolo de medição}\label{sec:protocol}
+
+Cada execução tem duas fases no mesmo processo do k6: 10~s de aquecimento, em que o número de VUs sobe gradualmente de 0 até ao valor pretendido, e 30~s de medição com esse valor constante. Cada pedido é marcado com a fase em que começou e só contam os iniciados na janela de medição. O aquecimento gradual serve dois propósitos: deixa a JVM compilar o código antes da medição~\cite{georges2007} e evita que milhares de ligações TCP sejam abertas no mesmo instante, o que, num ensaio piloto entre as duas máquinas, causou timeouts no arranque que não estavam relacionados com os modelos. O throughput é o número de pedidos iniciados na janela a dividir por 30~s. O timeout de cada pedido é de 30~s. As latências são as do k6 (\texttt{http\_req\_duration}) e incluem apenas pedidos com sucesso; como nenhuma das 420 execuções teve erros, nenhum pedido ficou de fora.
+
+Cada condição (combinação de modelo e nível) foi medida 10 vezes, numa ordem aleatória gerada no início de cada série e guardada com os resultados, para que efeitos que variam ao longo do tempo (aquecimento do processador, ruído da rede) se distribuam por todas as condições. Antes de cada série, os dois serviços foram reiniciados e foi feita uma execução de aquecimento por modelo, descartada. Entre execuções houve uma pausa de 3~s. No total, foram feitas 420 execuções em quatro séries: 150 na RQ1 e 90 em cada fator da RQ2.
+
+Durante as séries, um script no servidor registou a cada segundo o CPU, o RSS e o número de threads de cada serviço (\texttt{ps}) e o heap e a atividade de recolha de lixo (\texttt{jstat -gc}). Estes registos foram alinhados com a janela de medição de cada execução pelas marcas temporais.
+
+\subsection{Análise estatística}\label{sec:stats}
+
+A unidade de análise é a execução: cada condição tem 10 valores de cada métrica, um por repetição. Como os dados de desempenho tendem a ser assimétricos e 10 valores não permitem verificar a normalidade com confiança, usam-se estatísticas e testes não paramétricos. Cada condição é descrita pela mediana e pelo intervalo interquartil (IQR). Em cada nível, os modelos são comparados dois a dois com o teste de Mann-Whitney U bilateral ($\alpha = 0{,}05$), que não assume normalidade. O tamanho do efeito é dado pelo rácio das medianas (por exemplo, o throughput de virtual a dividir pelo de platform), com um intervalo de confiança a 95\% obtido por bootstrap (10\,000 reamostragens, método do percentil), e pelo $d$ de Cohen. Diferenças inferiores a 5\% são consideradas sem relevância prática, mesmo que estatisticamente significativas. A análise foi feita em Python (pandas, NumPy, SciPy) com um script que gera todas as figuras e tabelas a partir dos dados em bruto.
 
 \subsection{Ambiente experimental}\label{sec:setup}
-% Passo 4: hardware, SO, versões, repetições, aquecimento (Tabela 1).
+
+A Tabela~\ref{tab:setup} resume o ambiente. As quatro séries foram feitas no mesmo dia, com as mesmas versões e configurações.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Ambiente experimental.}
+\label{tab:setup}
+\begin{tabular}{@{}lp{0.64\columnwidth}@{}}
+\toprule
+Servidor & MacBook Pro, Apple M5 (4 núcleos de desempenho e 6 de eficiência), 32~GB, macOS 26.3 \\
+JVM & OpenJDK 27 (build 27+35); \texttt{-Xms1g -Xmx1g -XX:+UseG1GC}; código compilado para Java~21 \\
+Serviços & Spring Boot 3.3.5 com Tomcat (pool de 200 threads); stub com virtual threads \\
+Gerador de carga & k6 2.3.0; Windows 10, Intel Core i5-10400F (6 núcleos, 12 threads), 16~GB \\
+Rede & rede local doméstica; Windows por cabo, Mac por Wi-Fi \\
+Protocolo & 10~s de aquecimento em rampa e 30~s de medição; 10 repetições por condição; ordem aleatória \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 %% ===========================================================================
 \section{Resultados}\label{sec:results}
