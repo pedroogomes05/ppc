@@ -1,0 +1,136 @@
+%%% -*-BibTeX-*-
+%%% Do NOT edit. File created by BibTeX with style
+%%% ACM-Reference-Format-Journals [18-Jan-2012].
+
+\begin{thebibliography}{10}
+
+%%% ====================================================================
+%%% NOTE TO THE USER: you can override these defaults by providing
+%%% customized versions of any of these macros before the \bibliography
+%%% command.  Each of them MUST provide its own final punctuation,
+%%% except for \shownote{} and \showURL{}.  The latter two
+%%% do not use final punctuation, in order to avoid confusing it with
+%%% the Web address.
+%%%
+%%% To suppress output of a particular field, define its macro to expand
+%%% to an empty string, or better, \unskip, like this:
+%%%
+%%% \newcommand{\showURL}[1]{\unskip}   % LaTeX syntax
+%%%
+%%% \def \showURL #1{\unskip}           % plain TeX syntax
+%%%
+%%% ====================================================================
+
+\ifx \showCODEN    \undefined \def \showCODEN     #1{\unskip}     \fi
+\ifx \showISBNx    \undefined \def \showISBNx     #1{\unskip}     \fi
+\ifx \showISBNxiii \undefined \def \showISBNxiii  #1{\unskip}     \fi
+\ifx \showISSN     \undefined \def \showISSN      #1{\unskip}     \fi
+\ifx \showLCCN     \undefined \def \showLCCN      #1{\unskip}     \fi
+\ifx \shownote     \undefined \def \shownote      #1{#1}          \fi
+\ifx \showarticletitle \undefined \def \showarticletitle #1{#1}   \fi
+\ifx \showURL      \undefined \def \showURL       {\relax}        \fi
+% The following commands are used for tagged output and should be
+% invisible to TeX
+\providecommand\bibfield[2]{#2}
+\providecommand\bibinfo[2]{#2}
+\providecommand\natexlab[1]{#1}
+\providecommand\showeprint[2][]{arXiv:#2}
+
+\bibitem[Beroni{\'c} et~al\mbox{.}(2022)]%
+        {beronic2022}
+\bibfield{author}{\bibinfo{person}{D. Beroni{\'c}}, \bibinfo{person}{L. Modri{\'c}}, \bibinfo{person}{B. Mihaljevi{\'c}}, {and} \bibinfo{person}{A. Radovan}.} \bibinfo{year}{2022}\natexlab{}.
+\newblock \showarticletitle{Comparison of Structured Concurrency Constructs in {Java} and {Kotlin} -- Virtual Threads and Coroutines}. In \bibinfo{booktitle}{\emph{2022 45th Jubilee International Convention on Information, Communication and Electronic Technology (MIPRO)}}. \bibinfo{publisher}{IEEE}, \bibinfo{address}{Opatija, Croatia}, \bibinfo{pages}{1466--1471}.
+\newblock
+\href{https://doi.org/10.23919/MIPRO55190.2022.9803765}{doi:\nolinkurl{10.23919/MIPRO55190.2022.9803765}}
+
+
+\bibitem[Brzezi{\'n}ski et~al\mbox{.}(2026)]%
+        {brzezinski2026}
+\bibfield{author}{\bibinfo{person}{Jakub Brzezi{\'n}ski}, \bibinfo{person}{Daniel Charlak}, {and} \bibinfo{person}{Grzegorz Kozie{\l}}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Comparative Analysis of Reactive Programming and {Java} Virtual Threads}.
+\newblock \bibinfo{journal}{\emph{Journal of Computer Sciences Institute}}  \bibinfo{volume}{39} (\bibinfo{year}{2026}), \bibinfo{pages}{154--160}.
+\newblock
+\urldef\tempurl%
+\url{https://ph.pollub.pl/index.php/jcsi/article/view/9409}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Dean and Barroso(2013)]%
+        {dean2013tail}
+\bibfield{author}{\bibinfo{person}{Jeffrey Dean} {and} \bibinfo{person}{Luiz~Andr{\'e} Barroso}.} \bibinfo{year}{2013}\natexlab{}.
+\newblock \showarticletitle{The Tail at Scale}.
+\newblock \bibinfo{journal}{\emph{Commun. ACM}} \bibinfo{volume}{56}, \bibinfo{number}{2} (\bibinfo{year}{2013}), \bibinfo{pages}{74--80}.
+\newblock
+\href{https://doi.org/10.1145/2408776.2408794}{doi:\nolinkurl{10.1145/2408776.2408794}}
+
+
+\bibitem[Dundov et~al\mbox{.}(2026)]%
+        {dundov2026}
+\bibfield{author}{\bibinfo{person}{Anja Dundov}, \bibinfo{person}{Mia {\v{S}}imatovi{\'c}}, \bibinfo{person}{Dora Beroni{\'c}}, \bibinfo{person}{Branko Mihaljevi{\'c}}, {and} \bibinfo{person}{Aleksander Radovan}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Evaluating {Java} Virtual Threads for Concurrent {Spring Boot} and {Helidon} Services}. In \bibinfo{booktitle}{\emph{2026 49th MIPRO ICT and Electronics Convention (MIPRO)}}. \bibinfo{publisher}{IEEE}, \bibinfo{address}{Opatija, Croatia}, \bibinfo{pages}{2208--2213}.
+\newblock
+\href{https://doi.org/10.1109/MIPRO70003.2026.11591610}{doi:\nolinkurl{10.1109/MIPRO70003.2026.11591610}}
+
+
+\bibitem[Georges et~al\mbox{.}(2007)]%
+        {georges2007}
+\bibfield{author}{\bibinfo{person}{Andy Georges}, \bibinfo{person}{Dries Buytaert}, {and} \bibinfo{person}{Lieven Eeckhout}.} \bibinfo{year}{2007}\natexlab{}.
+\newblock \showarticletitle{Statistically Rigorous {Java} Performance Evaluation}. In \bibinfo{booktitle}{\emph{Proceedings of the 22nd Annual ACM SIGPLAN Conference on Object-Oriented Programming Systems, Languages and Applications (OOPSLA)}}. \bibinfo{publisher}{ACM}, \bibinfo{pages}{57--76}.
+\newblock
+\href{https://doi.org/10.1145/1297027.1297033}{doi:\nolinkurl{10.1145/1297027.1297033}}
+
+
+\bibitem[Gustafsson and Nederlund~Persson(2024)]%
+        {gustafsson2024}
+\bibfield{author}{\bibinfo{person}{Elias Gustafsson} {and} \bibinfo{person}{Oliver Nederlund~Persson}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \emph{\bibinfo{title}{Comparison of Concurrency Technologies in {Java}: Structured Testing in a High Load Environment}}.
+\newblock MSc thesis (LU-CS-EX 2024-31). \bibinfo{school}{Lund University, Faculty of Engineering (LTH)}, \bibinfo{address}{Lund, Sweden}.
+\newblock
+\urldef\tempurl%
+\url{https://lup.lub.lu.se/student-papers/record/9166685}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Little(1961)]%
+        {little1961}
+\bibfield{author}{\bibinfo{person}{John D.~C. Little}.} \bibinfo{year}{1961}\natexlab{}.
+\newblock \showarticletitle{A Proof for the Queuing Formula: {$L = \lambda W$}}.
+\newblock \bibinfo{journal}{\emph{Operations Research}} \bibinfo{volume}{9}, \bibinfo{number}{3} (\bibinfo{year}{1961}), \bibinfo{pages}{383--387}.
+\newblock
+\href{https://doi.org/10.1287/opre.9.3.383}{doi:\nolinkurl{10.1287/opre.9.3.383}}
+
+
+\bibitem[Pandita(2024)]%
+        {pandita2024}
+\bibfield{author}{\bibinfo{person}{Vishesh Pandita}.} \bibinfo{year}{2024}\natexlab{}.
+\newblock \emph{\bibinfo{title}{Benchmarking the Performance of {Java} Virtual Threads in High-Throughput Workloads}}.
+\newblock MSc thesis (Cloud Computing). \bibinfo{school}{National College of Ireland}, \bibinfo{address}{Dublin, Ireland}.
+\newblock
+\urldef\tempurl%
+\url{https://norma.ncirl.ie/8134/}
+\showURL{%
+\tempurl}
+
+
+\bibitem[Pressler and Bateman(2023)]%
+        {jep444}
+\bibfield{author}{\bibinfo{person}{Ron Pressler} {and} \bibinfo{person}{Alan Bateman}.} \bibinfo{year}{2023}\natexlab{}.
+\newblock \bibinfo{title}{{JEP} 444: Virtual Threads}.
+\newblock \bibinfo{howpublished}{OpenJDK, \url{https://openjdk.org/jeps/444}}.
+\newblock
+\newblock
+\shownote{Entregue no JDK 21. Acedido: novembro 2026}.
+
+
+\bibitem[Zbarcea et~al\mbox{.}(2026)]%
+        {zbarcea2026}
+\bibfield{author}{\bibinfo{person}{Andrei Zbarcea}, \bibinfo{person}{C{\u{a}}t{\u{a}}lin Tudose}, {and} \bibinfo{person}{Alexandru Boicea}.} \bibinfo{year}{2026}\natexlab{}.
+\newblock \showarticletitle{Extending the Migration from Asynchronous to Reactive Programming in {Java}: A Performance Analysis of Caching, {CPU}-Bound, and Blocking Scenarios}.
+\newblock \bibinfo{journal}{\emph{Applied Sciences}} \bibinfo{volume}{16}, \bibinfo{number}{1} (\bibinfo{year}{2026}), \bibinfo{pages}{90}.
+\newblock
+\href{https://doi.org/10.3390/app16010090}{doi:\nolinkurl{10.3390/app16010090}}
+
+
+\end{thebibliography}

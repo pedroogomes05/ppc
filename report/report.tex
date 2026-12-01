@@ -1,0 +1,109 @@
+%% Artigo final do projeto PPC 2026/2027.
+%% Baseado no template oficial (acmart, sigplan) fornecido pela DI/FCUL.
+%% Estrutura de secções segundo o enunciado (secção 4, "Required Paper Structure").
+\documentclass[sigplan]{acmart}
+\settopmatter{printacmref=false} % remove a referência ACM por baixo do abstract
+\renewcommand\footnotetextcopyrightpermission[1]{} % remove a nota de rodapé da conferência
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\raggedbottom % não esticar os espaços verticais para alinhar o fundo das colunas
+
+% Figuras e tabelas geradas por benchmarks/analyze.py
+\graphicspath{{../benchmarks/results/paper/figures/}}
+\newcommand{\tabledir}{../benchmarks/results/paper/tables}
+
+\begin{document}
+
+\title{Platform Threads, Virtual Threads ou I/O Assíncrono? \\
+Um Estudo Empírico num Microserviço Java}
+
+\author{Pedro Gomes}
+\affiliation{%
+ \institution{Programação Paralela e Concorrente\\
+  Mestrado em Engenharia Informática\\
+  Faculdade de Ciências, Universidade de Lisboa}
+ \city{Lisboa}
+ \country{Portugal}}
+\email{fc67991@alunos.ciencias.ulisboa.pt}
+
+\begin{abstract}
+% Escrito no fim (passo 8).
+\end{abstract}
+
+\pagestyle{plain} % remove os cabeçalhos
+\maketitle
+
+%% ===========================================================================
+\section{Introdução}\label{sec:intro}
+
+Grande parte dos microserviços passa a maior parte do tempo à espera: de uma base de dados, de outro serviço ou de uma API externa. Em Java, o modelo tradicional para servir pedidos HTTP é \emph{thread-per-request}: cada pedido ocupa uma \emph{platform thread}, isto é, uma thread do sistema operativo, durante toda a sua execução, incluindo o tempo em que fica bloqueada à espera de I/O. Como as threads do sistema operativo são um recurso caro, os servidores limitam-nas a um \emph{pool} de tamanho fixo (200 threads no Tomcat, o servidor embutido do Spring Boot, por omissão). Esse limite passa a ser também o número máximo de pedidos em curso.
+
+Há duas formas de não desperdiçar threads em espera. A primeira é a programação assíncrona: o pedido ao serviço externo é feito sem bloquear, por exemplo com \\
+\texttt{HttpClient.sendAsync()} e \texttt{CompletableFuture}, e a continuação corre quando a resposta chega. Funciona, mas obriga a reescrever a lógica como cadeias de \emph{callbacks}. A segunda são as \emph{virtual threads}, finalizadas no Java~21 pelo JEP~444~\cite{jep444}: threads leves, geridas pela JVM, que libertam a thread do sistema operativo enquanto esperam por I/O. Prometem a escalabilidade do modelo assíncrono mantendo código bloqueante e sequencial.
+
+\subsection{Motivação}
+
+A escolha entre estes três modelos é uma decisão de arquitetura com impacto direto na capacidade e na latência de um serviço, e está hoje ao alcance de uma linha de configuração em frameworks como o Spring Boot. Para a tomar, quem desenvolve e opera microserviços precisa de saber \emph{quando} cada modelo compensa e \emph{quanto}. Os estudos existentes comparam sobretudo virtual threads com platform threads~\cite{dundov2026,pandita2024}, em cargas ``puras'' (só I/O ou só CPU) e, em alguns casos, reportando apenas médias de poucas execuções~\cite{pandita2024}. Ficam em aberto questões práticas: o modelo assíncrono traz algo além das virtual threads? A vantagem mantém-se quando a latência do serviço externo é irregular, quando cada pedido faz várias chamadas ou quando também consome CPU? E com que grau de confiança se pode afirmar cada diferença? Este estudo responde a estas questões com medições controladas, repetidas e analisadas estatisticamente.
+
+\subsection{Questões de investigação}
+
+Num mesmo microserviço Spring Boot, que agrega respostas de um serviço HTTP simulado, comparam-se três modelos de concorrência: (i)~\textbf{platform}, chamadas bloqueantes nas platform threads do pool do Tomcat; (ii)~\textbf{virtual}, chamadas bloqueantes numa virtual thread por pedido; e (iii)~\textbf{async}, chamadas não bloqueantes com \texttt{HttpClient.sendAsync()} e \texttt{CompletableFuture}.
+
+\noindent\textbf{RQ1.} Como variam o throughput e a latência dos três modelos com o aumento do número de pedidos concorrentes?
+
+\noindent\textbf{H1.} Sob concorrência elevada e carga dominada por I/O, virtual e async têm maior throughput e menor latência de cauda (p99) do que platform. A hipótese é refutada se, nos níveis de concorrência acima da capacidade do pool, as diferenças não forem estatisticamente significativas ou favorecerem platform.
+
+\noindent\textbf{RQ2.} Como influenciam (a)~a distribuição da latência do serviço externo, (b)~o número de chamadas externas por pedido e (c)~o trabalho de CPU por pedido o desempenho relativo dos três modelos?
+
+\noindent\textbf{H2.} A vantagem de virtual e async sobre platform diminui à medida que aumenta o trabalho de CPU por pedido. A hipótese é refutada se o speedup com trabalho de CPU elevado não for significativamente menor do que sem trabalho de CPU.
+
+%% ===========================================================================
+\section{Trabalho relacionado}\label{sec:related}
+
+\paragraph{Virtual threads:}
+As virtual threads foram introduzidas pelo Projeto Loom e finalizadas no Java~21 pelo JEP~444~\cite{jep444}. São threads geridas pela JVM e não pelo sistema operativo: quando uma virtual thread bloqueia em I/O, é desmontada da thread do sistema operativo que a executa (a \emph{carrier thread}), que fica livre para executar outras. O objetivo declarado é permitir que aplicações servidoras escritas no estilo \emph{thread-per-request} escalem sem recorrer a programação assíncrona. Beronić et al.~\cite{beronic2022} compararam as virtual threads, então ainda numa fase experimental, com as coroutines do Kotlin, um mecanismo equivalente noutra linguagem da JVM. O mesmo grupo avaliou depois as virtual threads em serviços HTTP reais~\cite{dundov2026}, comparando-as com platform threads em dois frameworks (Spring Boot e Helidon) com concorrência crescente, e concluiu que o efeito depende do framework. Pandita~\cite{pandita2024} comparou virtual e platform threads em duas cargas separadas, uma só de CPU e outra só de I/O: na primeira, os dois modelos tiveram desempenho semelhante; na segunda, as virtual threads obtiveram maior throughput e menor latência. O estudo usa, no entanto, um único nível de concorrência (100 utilizadores) e reporta apenas médias, sem medidas de dispersão nem testes estatísticos.
+
+\paragraph{Virtual threads, assíncrono e reativo:}
+Vários trabalhos recentes comparam as virtual threads com a alternativa assíncrona, quase sempre na forma de programação reativa (Spring WebFlux). Gustafsson e Nederlund Persson~\cite{gustafsson2024} implementaram os mesmos quatro serviços com platform threads, virtual threads e WebFlux, com cargas de I/O, de CPU e mistas. Nas cargas bloqueantes, virtual threads e reativo superaram as platform threads; na carga de CPU, as platform threads tiveram a menor latência em todos os percentis; e o reativo foi o mais eficiente em memória. Brzeziński et al.~\cite{brzezinski2026} compararam virtual threads com WebFlux num serviço CRUD com base de dados, com 100, 500 e 1000 pedidos simultâneos e 10 repetições de 30~s, e concluíram que nenhum modelo é melhor em tudo: as virtual threads tiveram menor latência e maior throughput, e o reativo usou menos memória. Zbarcea et al.~\cite{zbarcea2026} compararam um modelo assíncrono, com \texttt{CompletableFuture} sobre Spring MVC, com um modelo reativo, em cenários de cache, de CPU e de I/O bloqueante. Com carga de CPU, os dois modelos atingiram o mesmo limite quando o processador saturou, e a vantagem do reativo desapareceu.
+
+\paragraph{Teoria e método:}
+Três trabalhos fundamentam a análise e o método deste estudo. A lei de Little~\cite{little1961}, $L = \lambda W$, relaciona o número médio de pedidos num sistema ($L$), o throughput ($\lambda$) e o tempo de resposta ($W$); permite prever o throughput máximo de um pool de tamanho fixo e a latência quando os pedidos esperam em fila. Dean e Barroso~\cite{dean2013tail} mostram que, em serviços de grande escala, é a latência de cauda, e não a média, que determina a experiência do utilizador, sobretudo quando um pedido depende de várias chamadas e tem de esperar pela mais lenta. Por isso este estudo reporta os percentis p50, p95 e p99. Georges et al.~\cite{georges2007} mostram que avaliações de desempenho em Java sem aquecimento da JVM, com uma única execução ou sem análise estatística podem levar a conclusões erradas, e defendem repetições e intervalos de confiança.
+
+\paragraph{O que este estudo acrescenta:}
+Os trabalhos anteriores comparam virtual threads com platform threads~\cite{dundov2026,pandita2024} ou com programação reativa~\cite{gustafsson2024,brzezinski2026}, mas nenhum compara, no mesmo serviço, os três modelos estudados aqui, incluindo o assíncrono com \texttt{CompletableFuture}. Os fatores avaliados limitam-se, em geral, ao nível de concorrência e à natureza da carga (I/O ou CPU). Este estudo varia, além da concorrência, a distribuição da latência do serviço externo, o número de chamadas por pedido e o trabalho de CPU combinado com I/O, um fator de cada vez. Segue ainda as recomendações de Georges et al.~\cite{georges2007}: aquecimento, 10 repetições por condição em ordem aleatória, testes não paramétricos e tamanhos do efeito com intervalos de confiança.
+
+%% ===========================================================================
+\section{Metodologia}\label{sec:method}
+% Passo 4: sistema em estudo, variáveis independentes e dependentes, o que se manteve constante.
+
+\subsection{Ambiente experimental}\label{sec:setup}
+% Passo 4: hardware, SO, versões, repetições, aquecimento (Tabela 1).
+
+%% ===========================================================================
+\section{Resultados}\label{sec:results}
+% Passo 5: figuras, teste estatístico e porquê, tamanho do efeito, p-values.
+
+%% ===========================================================================
+\section{Análise e discussão}\label{sec:discussion}
+% Passo 6.
+
+%% ===========================================================================
+\section{Ameaças à validade}\label{sec:threats}
+% Passo 7.
+
+%% ===========================================================================
+\section{Conclusão}\label{sec:conclusion}
+% Passo 8: resposta explícita a cada RQ.
+
+\subsection{Trabalho futuro}
+% Passo 8.
+
+%% ===========================================================================
+\section*{Utilização de ferramentas de IA}
+% Passo 8: declaração obrigatória (enunciado, secção 6.1).
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

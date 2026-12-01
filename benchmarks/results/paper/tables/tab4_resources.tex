@@ -1,0 +1,31 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Recursos do agregador (mediana das 10 repetições): threads do SO e CPU (\% de um núcleo; o Mac tem 10).}
+\label{tab:resources}
+\begin{tabular}{llrrrrrr}
+\toprule
+ & & \multicolumn{3}{c}{Threads do SO} & \multicolumn{3}{c}{CPU (\%)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Série & Nível & P & V & A & P & V & A \\
+\midrule
+RQ1 (VUs) & 10 & 296 & 286 & 310 & 0 & 0 & 0 \\
+ & 100 & 278 & 294 & 310 & 3 & 5 & 5 \\
+ & 500 & 297 & 310 & 299 & 6 & 29 & 23 \\
+ & 1000 & 296 & 303 & 305 & 5 & 51 & 49 \\
+ & 2000 & 306 & 302 & 315 & 5 & 111 & 111 \\
+\addlinespace
+Latência & fixa & 285 & 309 & 326 & 5 & 47 & 44 \\
+ & uniforme & 294 & 308 & 310 & 9 & 62 & 63 \\
+ & cauda longa & 294 & 318 & 304 & 9 & 66 & 64 \\
+\addlinespace
+CPU & nenhum & 366 & 398 & 384 & 6 & 57 & 56 \\
+ & moderado & 397 & 406 & 434 & 130 & 508 & 446 \\
+ & alto & 323 & 444 & 392 & 388 & 978 & 898 \\
+\addlinespace
+Chamadas & 1 & 406 & 500 & 428 & 8 & 71 & 72 \\
+ & 3 & 958 & 578 & 460 & 33 & 117 & 98 \\
+ & 5 & 1\,332 & 567 & 520 & 63 & 126 & 130 \\
+\bottomrule
+\end{tabular}
+\end{table}

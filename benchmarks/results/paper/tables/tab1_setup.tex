@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Ambiente experimental.}
+\label{tab:setup}
+\begin{tabular}{lp{0.62\columnwidth}}
+\toprule
+Servidor (agregador + stub) & MacBook Pro Apple M5, 10 total; desempenho=4 eficiência=6, 32 GB, macOS 26.3 (25D125) \\
+JVM & openjdk version "27" 2026-09-15; flags -Xms1g -Xmx1g -XX:+UseG1GC \\
+Framework & Spring Boot 3.3.5 (Tomcat, 200 threads), compilado para Java 21 \\
+Gerador de carga & k6 2.3.0 em Windows 10 (Intel Core i5-10400F, 16 GB), máquina separada \\
+Rede & LAN doméstica: Windows por cabo, Mac por Wi-Fi \\
+Protocolo & 10 s de aquecimento em rampa + 30 s de medição; 10 repetições; ordem aleatória \\
+\bottomrule
+\end{tabular}
+\end{table}

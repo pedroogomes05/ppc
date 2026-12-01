@@ -51,7 +51,8 @@ BG_PIDS="$BG_PIDS $!"
 start_jstat() {   # $1 = nome do serviço, $2 = PID
     local file="$OUT_DIR/jstat_$1_$TS.csv"
     (
-        "$JSTAT" -gc "$2" 1000 | while read -r line; do
+        # -J-Duser.language/country: ponto decimal (o locale pt do Java usa vírgula).
+        "$JSTAT" -J-Duser.language=en -J-Duser.country=US -gc "$2" 1000 | while read -r line; do
             case "$line" in
                 S0C*) echo "timestamp_utc,$(echo "$line" | tr -s ' ' ',')" ;;
                 *)    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ),$(echo "$line" | tr -s ' ' ',')" ;;
