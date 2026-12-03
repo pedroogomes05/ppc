@@ -317,7 +317,7 @@ def table_rows(desc, cmp, levels):
 def open_table(caption, label):
     # [p]: as tabelas largas ficam numa página só delas; assim não disputam espaço com as
     # figuras [H] (com uma tabela larga no topo, uma figura [H] pode transbordar da coluna)
-    return [r'\begin{table*}[p]', r'\centering', r'\footnotesize', r'\setlength{\tabcolsep}{4pt}',
+    return [r'\begin{table*}[tp]', r'\centering', r'\footnotesize', r'\setlength{\tabcolsep}{4pt}',
             r'\caption{' + caption + '}', r'\label{' + label + '}',
             r'\begin{tabular}{llrrrrlrr}', r'\toprule']
 
@@ -333,19 +333,61 @@ def latex_table(desc, cmp, levels, level_title, caption, label, path):
     close_table(lines + table_rows(desc, cmp, levels), path)
 
 
+def latex_table_rq1(desc, cmp, levels, path):
+    """Tabela da RQ1 com a largura de uma coluna: só medianas (o IQR está na legenda da Figura 3)."""
+    lines = [r'\begin{table}[H]', r'\centering', r'\scriptsize', r'\setlength{\tabcolsep}{2pt}',
+             r'\caption{RQ1: mediana das 10 repetições (throughput em req/s, latências em ms). '
+             r'Speedup: rácio das medianas de throughput face a platform, com IC 95\% por bootstrap; '
+             r'$p$: Mann-Whitney U; $d$: Cohen.}',
+             r'\label{tab:rq1}', r'\begin{tabular}{llrrrrlrr}', r'\toprule',
+             r'VUs & Modo & Thr. & p50 & p95 & p99 & Speedup [IC 95\%] & $p$ & $d$ \\', r'\midrule']
+    for lvl in levels:
+        for m in MODES:
+            r = desc[(desc.level == lvl) & (desc['mode'] == m)].iloc[0]
+            cells = [str(lvl) if m == 'platform' else '', LABEL[m]]
+            cells += [fmt(r[c + '_median']) for c in ('throughput', 'p50_ms', 'p95_ms', 'p99_ms')]
+            if m == 'platform':
+                cells += ['--', '', '']
+            else:
+                c = get(cmp, lvl, m, 'platform', 'throughput')
+                cells += [f"{fmt(c.ratio, 2)}$\\times$ [{fmt(c.ci_low, 2)}; {fmt(c.ci_high, 2)}]",
+                          fmt_p(c.p_value), fmt(c.cohens_d, 0)]
+            lines.append(' & '.join(cells) + r' \\')
+        lines.append(r'\addlinespace')
+    lines = lines[:-1] + [r'\bottomrule', r'\end{tabular}', r'\end{table}']
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(lines) + '\n')
+
+
 def latex_table_rq2(desc, cmp, path):
-    """Os três fatores da RQ2 numa só tabela, um bloco por fator."""
-    lines = open_table(
-        r'RQ2, a 1000 VUs: mediana das 10 repetições, com o intervalo interquartil [Q1--Q3] no throughput e no p99. Speedup: rácio das medianas de '
-        r'throughput face a platform, com IC 95\% por bootstrap; $p$: teste de Mann-Whitney U; '
-        r'$d$: Cohen. Em cada fator, o primeiro nível é a base (cenário da RQ1).', 'tab:rq2')
-    lines += ['Nível' + TABLE_HEAD]
-    for name, title in (('latency', '(a) Distribuição do atraso do stub'),
-                        ('cpu', '(b) Trabalho de CPU por pedido'),
-                        ('calls', '(c) Chamadas ao stub por pedido')):
-        lines += [r'\midrule', r'\multicolumn{9}{@{}l}{\textit{' + title + r'}} \\', r'\addlinespace[2pt]']
-        lines += table_rows(desc[name], cmp[name], SERIES[name][2])
-    close_table(lines, path)
+    """Os três fatores da RQ2 numa só tabela com a largura de uma coluna (só medianas, sem p95)."""
+    names = (('latency', '(a) Distribuição do atraso do stub'),
+             ('cpu', '(b) Trabalho de CPU por pedido'),
+             ('calls', '(c) Chamadas ao stub por pedido'))
+    lines = [r'\begin{table}[H]', r'\centering', r'\scriptsize', r'\setlength{\tabcolsep}{2pt}',
+             r'\caption{RQ2, a 1000 clientes: mediana das 10 repetições; colunas como na Tabela~\ref{tab:rq1}.}',
+             r'\label{tab:rq2}', r'\begin{tabular}{llrrrlrr}', r'\toprule',
+             r'Nível & Modo & Thr. & p50 & p99 & Speedup [IC 95\%] & $p$ & $d$ \\']
+    for name, title in names:
+        lines += [r'\midrule', r'\multicolumn{8}{@{}l}{\textit{' + title + r'}} \\', r'\addlinespace[1pt]']
+        d, c_ = desc[name], cmp[name]
+        for lvl in SERIES[name][2]:
+            for m in MODES:
+                r = d[(d.level == lvl) & (d['mode'] == m)].iloc[0]
+                cells = [LEVEL_LABEL.get(lvl, str(lvl)) if m == 'platform' else '', LABEL[m]]
+                cells += [fmt(r[col + '_median']) for col in ('throughput', 'p50_ms', 'p99_ms')]
+                if m == 'platform':
+                    cells += ['--', '', '']
+                else:
+                    c = get(c_, lvl, m, 'platform', 'throughput')
+                    cells += [f"{fmt(c.ratio, 2)}$\\times$ [{fmt(c.ci_low, 2)}; {fmt(c.ci_high, 2)}]",
+                              fmt_p(c.p_value), fmt(c.cohens_d, 0)]
+                lines.append(' & '.join(cells) + r' \\')
+            lines.append(r'\addlinespace[1pt]')
+        lines.pop()
+    lines += [r'\bottomrule', r'\end{tabular}', r'\end{table}']
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(lines) + '\n')
 
 
 def setup_table(path):
@@ -378,13 +420,15 @@ def resources_table(res, path):
     """Threads do SO e CPU do agregador (medianas) por condição e modo."""
     lines = [r'\begin{table}[H]', r'\centering', r'\footnotesize', r'\setlength{\tabcolsep}{3pt}',
              r'\caption{Recursos do agregador (mediana das 10 repetições): threads do SO e CPU '
-             r'(\% de um núcleo; o Mac tem 10).}', r'\label{tab:resources}',
+             r'(\% de um núcleo; o Mac tem 10). P, V, A: platform, virtual, async.}', r'\label{tab:resources}',
              r'\begin{tabular}{llrrrrrr}', r'\toprule',
              r' & & \multicolumn{3}{c}{Threads do SO} & \multicolumn{3}{c}{CPU (\%)} \\',
              r'\cmidrule(lr){3-5}\cmidrule(lr){6-8}',
              r'Série & Nível & P & V & A & P & V & A \\', r'\midrule']
-    for name, title in (('rq1', 'RQ1 (VUs)'), ('latency', 'Latência'), ('cpu', 'CPU'), ('calls', 'Chamadas')):
+    # só as linhas usadas no texto: RQ1 a 2000 VUs (CPU longe do limite), série de CPU e série de chamadas
+    for name, title, only in (('rq1', 'RQ1 (VUs)', [2000]), ('cpu', 'CPU', None), ('calls', 'Chamadas', None)):
         _, key, levels, _ = SERIES[name]
+        levels = only or levels
         g = res[name].groupby([key, 'mode'])[['aggregate_threads', 'aggregate_cpu']].median()
         for i, lvl in enumerate(levels):
             th = [fmt(g.loc[(lvl, m), 'aggregate_threads']) for m in MODES]
@@ -537,9 +581,7 @@ def main():
 
     # ---- Tabelas LaTeX
     setup_rows = setup_table(os.path.join(TAB, 'tab1_setup.tex'))
-    latex_table(desc['rq1'], cmp['rq1'], lv1, 'VUs',
-                r'RQ1: mediana das 10 repetições, com o intervalo interquartil [Q1--Q3] no throughput e no p99. Speedup: rácio das medianas de throughput face a platform, com IC 95\% por bootstrap; $p$: teste de Mann-Whitney U; $d$: Cohen.',
-                'tab:rq1', os.path.join(TAB, 'tab2_rq1.tex'))
+    latex_table_rq1(desc['rq1'], cmp['rq1'], lv1, os.path.join(TAB, 'tab2_rq1.tex'))
     latex_table_rq2(desc, cmp, os.path.join(TAB, 'tab3_rq2.tex'))
 
     resources_table(res, os.path.join(TAB, 'tab4_resources.tex'))

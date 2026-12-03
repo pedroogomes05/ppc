@@ -155,7 +155,7 @@ Durante as séries, um script no servidor registou a cada segundo o CPU, o RSS e
 
 \subsection{Análise estatística}\label{sec:stats}
 
-A unidade de análise é a execução: cada condição tem 10 valores de cada métrica, um por repetição. Como os dados de desempenho tendem a ser assimétricos e 10 valores não permitem verificar a normalidade com confiança, usam-se estatísticas e testes não paramétricos. Cada condição é descrita pela mediana e pelo intervalo interquartil (IQR). Em cada nível, os modelos são comparados dois a dois com o teste de Mann-Whitney U bilateral ($\alpha = 0{,}05$), que não assume normalidade. O tamanho do efeito é dado pelo rácio das medianas (por exemplo, o throughput de virtual a dividir pelo de platform), com um intervalo de confiança a 95\% obtido por bootstrap (10\,000 reamostragens, método do percentil), e pelo $d$ de Cohen. Diferenças inferiores a 5\% são consideradas sem relevância prática, mesmo que estatisticamente significativas. A análise foi feita em Python (pandas, NumPy, SciPy) com um script que gera todas as figuras e tabelas a partir dos dados em bruto.
+A unidade de análise é a execução: cada condição tem 10 valores de cada métrica, um por repetição. Como os dados de desempenho tendem a ser assimétricos e 10 valores não permitem verificar a normalidade com confiança, usam-se estatísticas e testes não paramétricos. Cada condição é descrita pela mediana e pelo intervalo interquartil (IQR). Em cada nível, os modelos são comparados dois a dois com o teste de Mann-Whitney U bilateral ($\alpha = 0{,}05$), que não assume normalidade. O tamanho do efeito é dado pelo rácio das medianas (por exemplo, o throughput de virtual a dividir pelo de platform), com um intervalo de confiança a 95\% obtido por bootstrap (10\,000 reamostragens, método do percentil), e pelo $d$ de Cohen. Como a variação entre repetições se revelou muito pequena, o $d$ toma valores de dezenas ou centenas sempre que há diferença; por isso, o texto usa sobretudo o rácio das medianas e o seu intervalo de confiança, que se interpretam diretamente. Diferenças inferiores a 5\% são consideradas sem relevância prática, mesmo que estatisticamente significativas. A análise foi feita em Python (pandas, NumPy, SciPy) com um script que gera todas as figuras e tabelas a partir dos dados em bruto.
 
 \subsection{Ambiente experimental}\label{sec:setup}
 
@@ -181,70 +181,66 @@ Protocolo & 10~s de aquecimento em rampa e 30~s de medição; 10 repetições po
 %% ===========================================================================
 \section{Resultados}\label{sec:results}
 
-Foram feitas 420 execuções e nenhuma registou erros ou timeouts. As Tabelas~\ref{tab:rq1} e~\ref{tab:rq2} descrevem cada condição pela mediana e pelo IQR das 10 repetições e comparam virtual e async com platform pelo speedup de throughput, com o intervalo de confiança a 95\%, pelo p-value do teste de Mann-Whitney U e pelo $d$ de Cohen. Como a variação entre repetições é muito pequena face às diferenças entre modelos, o $d$ de Cohen toma valores de dezenas ou centenas sempre que há diferença. Por isso, no texto usa-se o rácio das medianas e o seu intervalo de confiança, que se interpretam diretamente.
+Foram feitas 420 execuções e nenhuma registou erros ou timeouts. As Tabelas~\ref{tab:rq1} e~\ref{tab:rq2} dão a mediana de cada condição e comparam virtual e async com platform pelo speedup de throughput (com IC 95\%), pelo teste de Mann-Whitney U e pelo $d$ de Cohen.
 
 
 \subsection{RQ1: concorrência}\label{sec:res-rq1}
 
 Até 100 clientes, os três modelos são indistinguíveis: o throughput é igual (10 e 98 pedidos por segundo) e a latência p50 é de cerca de 1022~ms, isto é, o atraso do stub mais cerca de 22~ms. Todas as diferenças são inferiores a 5\% (Tabela~\ref{tab:rq1}).
 
-A partir de 500 clientes, o throughput de platform fica constante em cerca de 198 pedidos por segundo, enquanto o de virtual e async continua a crescer com a carga (Figura~\ref{fig:rq1-thr}): cerca de 475, 930 e 1750 pedidos por segundo a 500, 1000 e 2000 clientes. O speedup de virtual sobre platform é de 2,40$\times$ [2,39; 2,42] a 500 clientes, 4,69$\times$ [4,64; 4,72] a 1000 e 8,91$\times$ [8,79; 8,98] a 2000; o de async é de 2,40$\times$, 4,71$\times$ e 8,79$\times$. Todas estas diferenças têm $p < 0{,}001$. Até 1000 clientes, virtual e async ficam a cerca de 5\% do máximo teórico; a 2000, ficam 10 a 11\% abaixo.
+A partir de 500 clientes, o throughput de platform fica constante em cerca de 198 pedidos por segundo, enquanto o de virtual e async continua a crescer com a carga (Figura~\ref{fig:rq1-thr}), até cerca de 1750 pedidos por segundo a 2000 clientes. O speedup sobre platform cresce com o número de clientes, de 2,4$\times$ a 500 para 4,7$\times$ a 1000 e cerca de 9$\times$ a 2000, é praticamente igual nos dois modelos e tem sempre $p < 0{,}001$ (Tabela~\ref{tab:rq1}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig1_rq1_throughput}
-\caption{RQ1: throughput (mediana e IQR) em função do número de clientes. A linha tracejada é o máximo teórico $N/S$, com $S$ o tempo de resposta sem carga; a linha pontilhada é o limite de platform, 200 threads a dividir por $S$.}
+\includegraphics[width=0.85\columnwidth]{fig1_rq1_throughput}
+\caption{RQ1: throughput (mediana e IQR). Tracejado: máximo teórico $N/S$, com $S$ o tempo de resposta sem carga; pontilhado: limite de platform, $200/S$.}
 \Description{Gráfico de linhas: até 100 clientes os três modelos coincidem; a partir de 500, platform fica plano perto de 200 pedidos por segundo e virtual e async continuam a subir até cerca de 1750.}
 \label{fig:rq1-thr}
 \end{figure}
 
-A latência de platform cresce em proporção ao número de clientes (Figura~\ref{fig:rq1-lat}): o p50 passa de 2,5~s a 500 clientes para 5,0~s a 1000 e 10,1~s a 2000, e o p99 fica muito perto do p50. Virtual e async mantêm o p50 entre 1,04 e 1,14~s e o p99 abaixo de 1,3~s em todos os níveis. A 2000 clientes, o p99 de platform é cerca de oito vezes o de virtual. A Figura~\ref{fig:rq1-box} mostra que estas diferenças se repetem em todas as execuções.
+\input{\tabledir/tab2_rq1}
 
-\twocolumn[{\fullwidthtable{\tabledir/tab2_rq1}\vspace{12pt}}]
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\columnwidth]{fig2_rq1_latency}
-\caption{RQ1: latência p50 (em cima) e p99 (em baixo) em função do número de clientes, em escala logarítmica. A linha tracejada é o modelo de fila de platform, $\max(S, N S/200)$.}
-\Description{Dois gráficos de linhas: a latência de platform cresce em proporção ao número de clientes a partir de 200 e segue a linha do modelo; virtual e async mantêm-se perto de um segundo.}
-\label{fig:rq1-lat}
-\end{figure}
+A latência de platform cresce em proporção ao número de clientes: o p50 passa de 2,5~s a 500 clientes para 5,0~s a 1000 e 10,1~s a 2000, a menos de 2\% do previsto pelo modelo de fila $\max(S, NS/200)$ (2,6, 5,1 e 10,2~s), e o p99 fica colado ao p50. Virtual e async mantêm o p50 e o p99 entre 1,0 e 1,3~s em todos os níveis. A Figura~\ref{fig:rq1-box} mostra que esta diferença se repete em todas as execuções.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig3_rq1_p99_boxplots}
-\caption{RQ1: distribuição do p99 nas 10 repetições a 500, 1000 e 2000 clientes. As caixas estreitas mostram que a variação entre repetições (IQR até 7\% da mediana) é desprezável face à diferença entre modelos.}
+\includegraphics[width=0.85\columnwidth]{fig3_rq1_p99_boxplots}
+\caption{RQ1: p99 nas 10 repetições (IQR até 7\% da mediana).}
 \Description{Boxplots agrupados por nível de concorrência, em escala logarítmica; as caixas de platform estão muito acima das de virtual e async e todas são estreitas.}
 \label{fig:rq1-box}
 \end{figure}
 
 Entre virtual e async não há diferenças significativas a 500 e 1000 clientes. A 2000, o throughput de virtual é 1,4\% maior ($p = 0{,}038$), abaixo do limiar de relevância prática de 5\%.
 
-\clearpage
-\subsection{RQ2a: distribuição da latência do serviço externo}\label{sec:res-latency}
+\subsection{RQ2: fatores do cenário}\label{sec:res-rq2}
+
+A Tabela~\ref{tab:rq2} resume os três fatores da RQ2, todos medidos a 1000 clientes; em cada fator, o primeiro nível corresponde ao cenário da RQ1.
 
 \input{\tabledir/tab3_rq2}
+
+\subsubsection{RQ2a: distribuição da latência do serviço externo}\label{sec:res-latency}
+
 
 O throughput de platform é de cerca de 200 pedidos por segundo nas três distribuições. O de virtual e async é de cerca de 920 com o atraso fixo e de cerca de 986 com os atrasos uniforme e de cauda longa, pelo que o speedup se mantém entre 4,6$\times$ e 4,9$\times$ (Tabela~\ref{tab:rq2}a).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig4_rq2_latency}
-\caption{RQ2a, 1000 clientes: latência p50 (em cima) e p99 (em baixo) para as três distribuições do atraso do stub, todas com média de 1~s. Cada ponto é uma repetição; a linha tracejada é o quantil teórico do próprio atraso do stub. Escala logarítmica.}
+\includegraphics[width=0.62\columnwidth]{fig4_rq2_latency}
+\caption{RQ2a: p50 (em cima) e p99 (em baixo) por distribuição do atraso do stub, nas 10 repetições (escala log). Tracejado: quantil teórico do atraso do stub.}
 \Description{Dois painéis de boxplots: virtual e async ficam colados à linha do atraso do stub nas três distribuições; platform fica muito acima, e o seu p99 sobe para cerca de 8,7 segundos com a cauda longa.}
 \label{fig:rq2-latency}
 \end{figure}
 
-A latência de virtual e async acompanha a distribuição do stub (Figura~\ref{fig:rq2-latency}). Com o atraso uniforme, o p50 é de cerca de 1,02~s e o p99 de 1,50~s. Com a cauda longa, o p50 desce para 0,74~s e o p99 sobe para 4,7~s, muito perto dos quantis teóricos do próprio atraso (0,73~s e 4,7~s). Em platform, o p50 fica entre 4,7 e 5,0~s nas três distribuições, e o p99 sobe de 5,15~s com o atraso fixo para 5,55~s com o uniforme e 8,71~s com a cauda longa. Com a cauda longa, o p99 de virtual e async continua a ser cerca de metade do de platform (rácio 0,54), mas a vantagem é muito menor do que com o atraso fixo (rácio 0,24). Entre virtual e async não há diferenças significativas ($p \geq 0{,}10$).
+A latência de virtual e async acompanha a distribuição do stub (Figura~\ref{fig:rq2-latency}): com a cauda longa, o p50 desce para 0,74~s e o p99 sobe para 4,7~s, praticamente os quantis teóricos do próprio atraso (0,73 e 4,7~s). O p99 de platform sobe até 8,7~s com a cauda longa, mas a vantagem de virtual e async diminui: o seu p99 passa de cerca de um quarto do de platform com o atraso fixo (rácio 0,24) para cerca de metade com a cauda longa (0,54). Entre virtual e async não há diferenças significativas ($p \geq 0{,}10$).
 
-\subsection{RQ2b: trabalho de CPU}\label{sec:res-cpu}
+\subsubsection{RQ2b: trabalho de CPU}\label{sec:res-cpu}
 
-Sem trabalho de CPU e com trabalho moderado, os resultados são semelhantes aos da RQ1: o speedup de virtual sobre platform é de 4,66$\times$ e 4,85$\times$, e o de async de 4,60$\times$ e 5,00$\times$ (Figura~\ref{fig:rq2-cpu-speedup}). Com trabalho de CPU elevado, o throughput de virtual e async desce para 329 e 308 pedidos por segundo, enquanto o de platform se mantém em 191. O speedup cai para 1,72$\times$ [1,64; 1,78] em virtual e 1,61$\times$ [1,56; 1,69] em async, e os intervalos de confiança não se sobrepõem aos do nível sem CPU. Nestas condições, o agregador usou cerca de 980\% de CPU em virtual, isto é, praticamente os 10 núcleos (Tabela~\ref{tab:resources}).
+Sem trabalho de CPU e com trabalho moderado, os resultados são semelhantes aos da RQ1, com speedups entre 4,6$\times$ e 5,0$\times$ (Figura~\ref{fig:rq2-cpu-speedup}). Com trabalho de CPU elevado, o throughput de virtual e async desce para 329 e 308 pedidos por segundo, enquanto o de platform se mantém em 191. O speedup cai para 1,72$\times$ [1,64; 1,78] em virtual e 1,61$\times$ [1,56; 1,69] em async, e os intervalos de confiança não se sobrepõem aos do nível sem CPU. Nestas condições, o agregador usou cerca de 980\% de CPU em virtual e 900\% em async, praticamente os 10 núcleos, contra cerca de 390\% em platform (Tabela~\ref{tab:resources}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig5_rq2_cpu_speedup}
-\caption{RQ2b, 1000 clientes: speedup de throughput (em cima) e fator de redução do p99 (em baixo) de virtual e async face a platform, por nível de trabalho de CPU, com IC 95\%. Valores acima de 1 favorecem virtual ou async.}
+\includegraphics[width=0.62\columnwidth]{fig5_rq2_cpu_speedup}
+\caption{RQ2b: speedup de throughput (em cima) e fator de redução do p99 (em baixo) face a platform, com IC 95\%. Acima de 1 favorece virtual ou async.}
 \Description{Dois gráficos de pontos com barras de erro: o speedup de throughput mantém-se perto de 4,7 sem CPU e com CPU moderado e desce para cerca de 1,7 com CPU elevado; a redução do p99 cai para baixo de 1 com CPU elevado.}
 \label{fig:rq2-cpu-speedup}
 \end{figure}
@@ -253,20 +249,20 @@ Na latência, o efeito é maior (Figura~\ref{fig:rq2-cpu-box}). Com CPU elevado,
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig6_rq2_cpu_boxplots}
-\caption{RQ2b, 1000 clientes: throughput (em cima) e p99 (em baixo) por nível de trabalho de CPU, nas 10 repetições.}
+\includegraphics[width=0.62\columnwidth]{fig6_rq2_cpu_boxplots}
+\caption{RQ2b: throughput (em cima) e p99 (em baixo) por nível de trabalho de CPU, nas 10 repetições.}
 \Description{Dois painéis de boxplots: com CPU elevado, o throughput de virtual e async desce para perto de platform, e o p99 de async fica acima dos restantes e com grande dispersão.}
 \label{fig:rq2-cpu-box}
 \end{figure}
 
-\subsection{RQ2c: chamadas por pedido}\label{sec:res-calls}
+\subsubsection{RQ2c: chamadas por pedido}\label{sec:res-calls}
 
-Com 1, 3 ou 5 chamadas em paralelo ao stub, o desempenho dos três modelos praticamente não muda (Tabela~\ref{tab:rq2}c): virtual e async atendem 923 a 926 pedidos por segundo com p99 entre 1,22 e 1,26~s, e platform 197 a 198 pedidos por segundo com p50 entre 5,05 e 5,09~s. O speedup mantém-se entre 4,66$\times$ e 4,70$\times$, e entre virtual e async não há diferenças significativas.
+Com 1, 3 ou 5 chamadas em paralelo ao stub, o desempenho dos três modelos praticamente não muda (Tabela~\ref{tab:rq2}c): o speedup mantém-se entre 4,66$\times$ e 4,70$\times$, e entre virtual e async não há diferenças significativas.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\columnwidth]{fig8_calls_threads_cropped.png} % versão cortada à mão (só as threads)
-\caption{RQ2c, 1000 clientes: threads do sistema operativo do agregador, por número de chamadas ao stub por pedido, nas 10 repetições.}
+\includegraphics[width=0.85\columnwidth]{fig8_calls_threads_cropped.png} % versão cortada à mão (só as threads)
+\caption{RQ2c: threads do SO do agregador por número de chamadas ao stub por pedido, nas 10 repetições.}
 \Description{Dois painéis de boxplots: o número de threads de platform sobe de cerca de 400 para cerca de 1330 com 5 chamadas, enquanto virtual e async ficam entre 430 e 580.}
 \label{fig:rq2-calls}
 \end{figure}
@@ -275,7 +271,7 @@ A diferença está nos recursos (Figura~\ref{fig:rq2-calls}). A mediana do núme
 
 \input{\tabledir/tab4_resources}
 
-A Tabela~\ref{tab:resources} resume os recursos do agregador em todas as séries. Na RQ1, o número de threads do sistema operativo é semelhante nos três modelos (entre 279 e 315), porque as 200 threads do Tomcat existem em todos; o CPU usado por virtual e async cresce com o throughput, mas não passa de cerca de 110\% (pouco mais de um núcleo) a 2000 clientes.
+A Tabela~\ref{tab:resources} resume os recursos do agregador nas condições discutidas. A 2000 clientes, os três modelos têm um número semelhante de threads do sistema operativo (cerca de 300), porque as 200 threads do Tomcat existem em todos, e virtual e async usam apenas cerca de 110\% de CPU (pouco mais de um núcleo).
 
 %% ===========================================================================
 \section{Análise e discussão}\label{sec:discussion}
