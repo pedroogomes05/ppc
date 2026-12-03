@@ -30,7 +30,7 @@
 \title{Platform Threads, Virtual Threads ou I/O Assíncrono? \\
 Um Estudo Empírico num Microserviço Java}
 
-\author{Pedro Gomes}
+\author{Pedro Miguel Carpinteiro Gomes}
 \affiliation{%
  \institution{Programação Paralela e Concorrente\\
   Mestrado em Engenharia Informática\\
@@ -111,7 +111,7 @@ A Figura~\ref{fig:architecture} resume o sistema e a topologia do ensaio. Todo o
 \subsection{Sistema em estudo}\label{sec:system}
 
 \paragraph{Gerador de carga:}
-A carga é gerada com o k6~\cite{k6metrics}, numa máquina separada do servidor. Cada utilizador virtual (VU) simula um cliente que envia um pedido, espera pela resposta e, assim que a recebe, envia o pedido seguinte, sem pausa entre pedidos (modelo fechado). Assim, o número de VUs é o número de pedidos em curso em cada instante, a variável da RQ1. O k6 regista a latência de cada pedido, a partir da qual se calculam o throughput e os percentis.
+A carga é gerada com o k6~\cite{k6metrics}, numa máquina separada do servidor. Cada utilizador virtual (VU) simula um cliente que envia um pedido, espera pela resposta e, assim que a recebe, envia o pedido seguinte, sem pausa entre pedidos (modelo fechado). Assim, o número de VUs é o número de pedidos em curso em cada instante, a variável da RQ1. O k6 mede a latência de cada pedido e guarda, no fim de cada execução, o throughput e os percentis.
 
 \paragraph{Agregador:}
 O sistema em estudo é um microserviço Spring Boot~3.3.5 que, para cada pedido recebido, chama um serviço externo simulado (o \emph{stub}) e devolve a resposta. Os três modelos são três \emph{endpoints} da mesma aplicação, com o mesmo percurso funcional e o mesmo cliente HTTP (\texttt{java.net.http.\allowbreak HttpClient}, partilhado). No modelo \textbf{platform}, a thread do Tomcat que recebe o pedido faz a chamada bloqueante \texttt{send()} e fica bloqueada até à resposta; o pool do Tomcat foi fixado em 200 threads, o valor por omissão. No modelo \textbf{virtual}, o pedido é entregue a uma nova virtual thread, criada por um executor de uma thread por tarefa, que faz a mesma chamada bloqueante; o \emph{endpoint} devolve um \texttt{Completable\-Future} ao Spring MVC e a thread do Tomcat é libertada de imediato. No modelo \textbf{async}, o pedido ao stub é feito com \texttt{sendAsync()} e a resposta é processada num \texttt{thenApply()}; nenhuma thread fica bloqueada à espera. Os registos (\emph{logs}) por pedido foram desativados durante as medições, para não acrescentarem trabalho de I/O.
@@ -140,7 +140,7 @@ Com mais do que uma chamada, as chamadas ao stub são feitas em paralelo, cada m
 \subsection{Desenho experimental}\label{sec:design}
 
 \paragraph{Variáveis independentes:}
-Em todas as experiências varia o modelo de concorrência (platform, virtual, async). Na RQ1 varia o número de clientes concorrentes, com 10, 100, 500, 1000 e 2000 utilizadores virtuais (VUs). Na RQ2 varia-se um fator de cada vez, mantendo os restantes no valor de base, que é o cenário da RQ1 (atraso fixo, uma chamada, sem trabalho de CPU): (a)~a distribuição do atraso do stub (fixa, uniforme, cauda longa); (b)~o número de chamadas por pedido (1, 3, 5); e (c)~o trabalho de CPU por pedido (nenhum, moderado, elevado). Cada série da RQ2 inclui o seu próprio nível de base, medido nas mesmas condições que os restantes. Na RQ2, a concorrência foi fixada em 1000 VUs: a 10 e 100 VUs o pool de 200 threads não satura e os modelos não se distinguem, e a 2000 VUs o próprio ambiente começa a limitar o throughput (Secção~\ref{sec:threats}).
+Em todas as experiências varia o modelo de concorrência (platform, virtual, async). Na RQ1 varia o número de clientes concorrentes, com 10, 100, 500, 1000 e 2000 utilizadores virtuais (VUs). Na RQ2 varia-se um fator de cada vez, mantendo os restantes no valor de base, que é o cenário da RQ1 (atraso fixo, uma chamada, sem trabalho de CPU): (a)~a distribuição do atraso do stub (fixa, uniforme, cauda longa); (b)~o trabalho de CPU por pedido (nenhum, moderado, elevado); e (c)~o número de chamadas por pedido (1, 3, 5). Cada série da RQ2 inclui o seu próprio nível de base, medido nas mesmas condições que os restantes. Na RQ2, a concorrência foi fixada em 1000 VUs: a 10 e 100 VUs o pool de 200 threads não satura e os modelos não se distinguem, e a 2000 VUs o próprio ambiente começa a limitar o throughput (Secção~\ref{sec:threats}).
 
 \paragraph{Variáveis dependentes e constantes:}
 O throughput (pedidos por segundo), as latências p50, p95 e p99 do lado do cliente e a taxa de erros. Como medidas de apoio, regista-se o uso de recursos do agregador e do stub: CPU, memória residente (RSS), número de threads do sistema operativo, heap usado e recolhas de lixo. Mantiveram-se iguais em todas as execuções o hardware, a topologia, as versões e flags da JVM e do Spring Boot, o pool do Tomcat, o cliente HTTP e os seus timeouts e o protocolo de medição (Tabela~\ref{tab:setup}).
@@ -226,7 +226,7 @@ O throughput de platform é de cerca de 200 pedidos por segundo nas três distri
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.62\columnwidth]{fig4_rq2_latency}
+\includegraphics[width=0.70\columnwidth]{fig4_rq2_latency}
 \caption{RQ2a: p50 (em cima) e p99 (em baixo) por distribuição do atraso do stub, nas 10 repetições (escala log). Tracejado: quantil teórico do atraso do stub.}
 \Description{Dois painéis de boxplots: virtual e async ficam colados à linha do atraso do stub nas três distribuições; platform fica muito acima, e o seu p99 sobe para cerca de 8,7 segundos com a cauda longa.}
 \label{fig:rq2-latency}
@@ -240,17 +240,17 @@ Sem trabalho de CPU e com trabalho moderado, os resultados são semelhantes aos 
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.62\columnwidth]{fig5_rq2_cpu_speedup}
+\includegraphics[width=0.70\columnwidth]{fig5_rq2_cpu_speedup}
 \caption{RQ2b: speedup de throughput (em cima) e fator de redução do p99 (em baixo) face a platform, com IC 95\%. Acima de 1 favorece virtual ou async.}
 \Description{Dois gráficos de pontos com barras de erro: o speedup de throughput mantém-se perto de 4,7 sem CPU e com CPU moderado e desce para cerca de 1,7 com CPU elevado; a redução do p99 cai para baixo de 1 com CPU elevado.}
 \label{fig:rq2-cpu-speedup}
 \end{figure}
 
-Na latência, o efeito é maior (Figura~\ref{fig:rq2-cpu-box}). Com CPU elevado, o p50 de virtual (2,83~s) e de async (2,08~s) continua abaixo do de platform (5,21~s), mas o p99 inverte-se: platform tem 5,59~s, virtual tem 6,22~s (11\% pior, $p = 0{,}002$) e async tem 10,15~s (81\% pior, $p < 0{,}001$), com grande variação entre repetições. Este é o único cenário com diferenças relevantes entre virtual e async: virtual tem mais 6,9\% de throughput ($p = 0{,}003$) e um p99 39\% menor ($p < 0{,}001$), embora com um p50 36\% maior.
+Na latência, o efeito é maior (Figura~\ref{fig:rq2-cpu-box}). Com CPU elevado, virtual e async mantêm um p50 inferior ao de platform, mas o p99 inverte-se: o de virtual é 11\% maior do que o de platform ($p = 0{,}002$) e o de async 81\% maior ($p < 0{,}001$). É o único cenário com diferenças relevantes entre virtual e async: virtual tem mais 6,9\% de throughput ($p = 0{,}003$) e um p99 39\% menor ($p < 0{,}001$), mas um p50 36\% maior.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.62\columnwidth]{fig6_rq2_cpu_boxplots}
+\includegraphics[width=0.64\columnwidth]{fig6_rq2_cpu_boxplots}
 \caption{RQ2b: throughput (em cima) e p99 (em baixo) por nível de trabalho de CPU, nas 10 repetições.}
 \Description{Dois painéis de boxplots: com CPU elevado, o throughput de virtual e async desce para perto de platform, e o p99 de async fica acima dos restantes e com grande dispersão.}
 \label{fig:rq2-cpu-box}
@@ -277,7 +277,7 @@ A Tabela~\ref{tab:resources} resume os recursos do agregador nas condições dis
 %% ===========================================================================
 \section{Análise e discussão}\label{sec:discussion}
 
-O $p$ é a probabilidade de observar uma diferença assim se os dois modelos tivessem o mesmo desempenho; com 10 repetições por modelo, o menor valor possível é cerca de 0,0002 (nas tabelas, $<0{,}001$), obtido quando todas as repetições de um modelo são melhores do que todas as do outro. O $d$ mede a diferença entre as médias em desvios-padrão (acima de 0,8 já é um efeito grande); como a variação entre repetições é muito pequena, toma aqui valores de dezenas ou centenas sempre que há diferença e, quando quase não há variação, como no throughput a 10 clientes, pode ser grande sem diferença real. Por isso, as conclusões usam o rácio das medianas, o seu intervalo de confiança e o limiar de 5\%.
+O $p$ é a probabilidade de observar uma diferença assim se os dois modelos tivessem o mesmo desempenho; com 10 repetições por modelo, o menor valor possível é cerca de 0,0002 (nas tabelas, $<0{,}001$), obtido quando todas as repetições de um modelo são melhores do que todas as do outro. O $d$ mede a diferença entre as médias em desvios-padrão (acima de 0,8 já é um efeito grande) e, quando quase não há variação, como no throughput a 10 clientes, pode ser grande sem diferença real; por isso as conclusões usam o rácio das medianas (Secção~\ref{sec:stats}).
 
 \paragraph{RQ1: concorrência:}
 Acima das 200 threads do pool, virtual e async têm mais throughput e menor p99 do que platform, e a H1 é suportada. A 2000 clientes, o speedup é de 8,91$\times$ e 8,79$\times$ e o p99 é cerca de oito vezes menor, sempre com $p < 0{,}001$ (Tabela~\ref{tab:rq1}, Figuras~\ref{fig:rq1-thr} e~\ref{fig:rq1-box}). O limite de platform é o pool: o seu throughput fica em 198 pedidos por segundo, quase o valor dado pela lei de Little~\cite{little1961} para 200 threads ocupadas durante $S \approx 1{,}02$~s cada ($200/S \approx 196$), e não é o processador, porque platform usou apenas 5\% de CPU (Tabela~\ref{tab:resources}). Até 100 clientes, abaixo do tamanho do pool, os três modelos são iguais. Estes resultados concordam com a vantagem das virtual threads em cargas de I/O observada por Pandita~\cite{pandita2024}, Gustafsson e Nederlund Persson~\cite{gustafsson2024} e Dundov et al.~\cite{dundov2026}, mas mostram que, com Tomcat, ela só aparece quando a concorrência ultrapassa o pool: Pandita observou vantagem com 100 utilizadores, e aqui, com 100 clientes, não houve diferença. Face a async, virtual não ficou atrás (diferenças abaixo de 5\%), tal como Brzeziński et al.~\cite{brzezinski2026} observaram face à programação reativa.
@@ -294,7 +294,7 @@ O número de chamadas por pedido não altera o desempenho: o speedup fica entre 
 \paragraph{Síntese:}
 Com mais clientes do que threads no pool, virtual e async tiveram sempre mais throughput do que platform (speedups entre 1,6$\times$ e 8,9$\times$) e foram equivalentes entre si, exceto com trabalho de CPU elevado. As virtual threads obtiveram assim o desempenho do modelo assíncrono mantendo o código bloqueante e sequencial.
 
-
+\vspace{1em}
 %% ===========================================================================
 \section{Ameaças à validade}\label{sec:threats}
 
@@ -305,7 +305,7 @@ O agregador e o stub correram na mesma máquina e competem pelo mesmo processado
 A 2000 clientes, virtual e async ficam 10 a 11\% abaixo do máximo teórico $N/S$, mas o agregador usou apenas cerca de 110\% de CPU (Tabela~\ref{tab:resources}). O limite está, portanto, noutro ponto do ambiente (rede, Wi-Fi ou gerador de carga), que não foi identificado; o speedup a 2000 clientes pode estar subestimado.
 
 \paragraph{Medição:}
-O k6 regista apenas os percentis de cada execução, e não a latência de cada pedido, pelo que não é possível analisar a distribuição completa nem os pedidos mais lentos. As latências são medidas no cliente e incluem a rede. Na série de chamadas, o pool de platform mantém threads inativas durante 60~s, e parte das threads contadas numa execução pode vir da execução anterior; isto afeta só a contagem de threads, e a ordem aleatória evita que favoreça um modelo.
+Guardaram-se apenas os percentis de cada execução, e não a latência de cada pedido, pelo que não é possível analisar a distribuição completa nem os pedidos mais lentos. As latências são medidas no cliente e incluem a rede. Na série de chamadas, o pool de platform mantém threads inativas durante 60~s, e parte das threads contadas numa execução pode vir da execução anterior; isto afeta só a contagem de threads, e a ordem aleatória evita que favoreça um modelo.
 \paragraph{Generalização:}
 O estudo usa um único framework (Spring Boot com Tomcat e pool de 200 threads), um único cliente HTTP, um serviço externo simulado e um trabalho de CPU sintético. Os fatores da RQ2 foram variados um de cada vez e apenas a 1000 clientes, pelo que as interações entre eles não foram medidas. Com outro tamanho do pool, o número de clientes a partir do qual virtual e async ganham vantagem será provavelmente outro. Duas observações ficaram sem explicação testada: o throughput maior com atrasos variáveis do que com o atraso fixo, e a diferença entre virtual e async com trabalho de CPU elevado.
 

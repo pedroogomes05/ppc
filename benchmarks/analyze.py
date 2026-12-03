@@ -336,7 +336,7 @@ def latex_table(desc, cmp, levels, level_title, caption, label, path):
 def latex_table_rq1(desc, cmp, levels, path):
     """Tabela da RQ1 com a largura de uma coluna: só medianas (o IQR está na legenda da Figura 3)."""
     lines = [r'\begin{table}[H]', r'\centering', r'\scriptsize', r'\setlength{\tabcolsep}{2pt}',
-             r'\caption{RQ1: mediana das 10 repetições (throughput em req/s, latências em ms). '
+             r'\caption{RQ1: mediana das 10 repetições (Thr.: throughput em req/s; latências em ms). '
              r'Speedup: rácio das medianas de throughput face a platform, com IC 95\% por bootstrap; '
              r'$p$: Mann-Whitney U; $d$: Cohen.}',
              r'\label{tab:rq1}', r'\begin{tabular}{llrrrrlrr}', r'\toprule',
