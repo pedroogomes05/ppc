@@ -276,9 +276,10 @@ def mode_legend(fig_or_ax, **kw):
 
 # ==================================================================== tabelas
 def fmt(v, nd=0):
+    """Número em português: vírgula decimal e espaço fino a separar os milhares."""
     if pd.isna(v):
         return '--'
-    return f'{v:,.{nd}f}'.replace(',', '\\,')
+    return f'{v:,.{nd}f}'.replace(',', 'MIL').replace('.', ',').replace('MIL', '\\,')
 
 
 def fmt_p(p):
@@ -287,31 +288,64 @@ def fmt_p(p):
     return '$<$0,001' if p < 0.001 else f'{p:.3f}'.replace('.', ',')
 
 
-def latex_table(desc, cmp, levels, level_title, caption, label, path):
-    """Mediana [Q1–Q3] por condição + speedup vs platform com IC 95%, p e d."""
-    lines = [r'\begin{table*}[t]', r'\centering', r'\small',
-             r'\caption{' + caption + '}', r'\label{' + label + '}',
-             r'\begin{tabular}{llrrrrlrr}', r'\toprule',
-             level_title + r' & Modo & Throughput (req/s) & p50 (ms) & p95 (ms) & p99 (ms) & '
-             r'Speedup thr.\ vs platform [IC 95\%] & $p$ & $d$ \\', r'\midrule']
+TABLE_HEAD = (r' & Modo & Throughput (req/s) & p50 (ms) & p95 (ms) & p99 (ms) & '
+              r'Speedup [IC 95\%] & $p$ & $d$ \\')
+
+
+def table_rows(desc, cmp, levels):
+    """Linhas LaTeX: mediana [Q1–Q3] por condição + speedup de throughput vs platform (IC 95%), p e d."""
+    lines = []
     for lvl in levels:
         for m in MODES:
             r = desc[(desc.level == lvl) & (desc['mode'] == m)].iloc[0]
             cells = [LEVEL_LABEL.get(lvl, str(lvl)) if m == 'platform' else '', LABEL[m]]
-            for col, nd in (('throughput', 1), ('p50_ms', 0), ('p95_ms', 0), ('p99_ms', 0)):
-                cells.append(f"{fmt(r[col + '_median'], nd)} [{fmt(r[col + '_q1'], nd)}--{fmt(r[col + '_q3'], nd)}]")
+            # IQR só nas métricas principais (throughput e p99), para a tabela caber na página
+            for col, iqr in (('throughput', True), ('p50_ms', False), ('p95_ms', False), ('p99_ms', True)):
+                med = fmt(r[col + '_median'])
+                cells.append(f"{med} [{fmt(r[col + '_q1'])}--{fmt(r[col + '_q3'])}]" if iqr else med)
             if m == 'platform':
                 cells += ['--', '', '']
             else:
                 c = get(cmp, lvl, m, 'platform', 'throughput')
-                cells += [f"{c.ratio:.2f}$\\times$ [{c.ci_low:.2f}, {c.ci_high:.2f}]".replace('.', ','),
-                          fmt_p(c.p_value), fmt(c.cohens_d, 1)]
+                cells += [f"{fmt(c.ratio, 2)}$\\times$ [{fmt(c.ci_low, 2)}; {fmt(c.ci_high, 2)}]",
+                          fmt_p(c.p_value), fmt(c.cohens_d, 0)]
             lines.append(' & '.join(cells) + r' \\')
         lines.append(r'\addlinespace')
-    lines[-1] = r'\bottomrule'
-    lines += [r'\end{tabular}', r'\end{table*}']
+    return lines[:-1]
+
+
+def open_table(caption, label):
+    # [p]: as tabelas largas ficam numa página só delas; assim não disputam espaço com as
+    # figuras [H] (com uma tabela larga no topo, uma figura [H] pode transbordar da coluna)
+    return [r'\begin{table*}[p]', r'\centering', r'\footnotesize', r'\setlength{\tabcolsep}{4pt}',
+            r'\caption{' + caption + '}', r'\label{' + label + '}',
+            r'\begin{tabular}{llrrrrlrr}', r'\toprule']
+
+
+def close_table(lines, path):
+    lines += [r'\bottomrule', r'\end{tabular}', r'\end{table*}']
     with open(path, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines) + '\n')
+
+
+def latex_table(desc, cmp, levels, level_title, caption, label, path):
+    lines = open_table(caption, label) + [level_title + TABLE_HEAD, r'\midrule']
+    close_table(lines + table_rows(desc, cmp, levels), path)
+
+
+def latex_table_rq2(desc, cmp, path):
+    """Os três fatores da RQ2 numa só tabela, um bloco por fator."""
+    lines = open_table(
+        r'RQ2, a 1000 VUs: mediana das 10 repetições, com o intervalo interquartil [Q1--Q3] no throughput e no p99. Speedup: rácio das medianas de '
+        r'throughput face a platform, com IC 95\% por bootstrap; $p$: teste de Mann-Whitney U; '
+        r'$d$: Cohen. Em cada fator, o primeiro nível é a base (cenário da RQ1).', 'tab:rq2')
+    lines += ['Nível' + TABLE_HEAD]
+    for name, title in (('latency', '(a) Distribuição do atraso do stub'),
+                        ('cpu', '(b) Trabalho de CPU por pedido'),
+                        ('calls', '(c) Chamadas ao stub por pedido')):
+        lines += [r'\midrule', r'\multicolumn{9}{@{}l}{\textit{' + title + r'}} \\', r'\addlinespace[2pt]']
+        lines += table_rows(desc[name], cmp[name], SERIES[name][2])
+    close_table(lines, path)
 
 
 def setup_table(path):
@@ -342,7 +376,7 @@ def setup_table(path):
 
 def resources_table(res, path):
     """Threads do SO e CPU do agregador (medianas) por condição e modo."""
-    lines = [r'\begin{table}[t]', r'\centering', r'\small',
+    lines = [r'\begin{table}[H]', r'\centering', r'\footnotesize', r'\setlength{\tabcolsep}{3pt}',
              r'\caption{Recursos do agregador (mediana das 10 repetições): threads do SO e CPU '
              r'(\% de um núcleo; o Mac tem 10).}', r'\label{tab:resources}',
              r'\begin{tabular}{llrrrrrr}', r'\toprule',
@@ -395,29 +429,40 @@ def main():
     ax.legend(frameon=False, loc='upper left'); style_ax(ax)
     save(fig, 'fig1_rq1_throughput')
 
+    # Todas as figuras têm a largura de UMA coluna do artigo (3,4 in): quando há
+    # vários painéis, ficam empilhados e a legenda vai por cima do primeiro.
+    W = 3.4
+
+    def legend_on_top(fig, handles=None, ncol=3):
+        fig.tight_layout(h_pad=1.2)
+        if handles is None:
+            handles = [plt.Line2D([], [], color=STYLE[m]['color'], marker=STYLE[m]['marker'],
+                                  ls=STYLE[m]['ls'], label=LABEL[m]) for m in MODES]
+        fig.legend(handles=handles, frameon=False, loc='lower center', ncol=ncol,
+                   bbox_to_anchor=(0.5, 1.0), fontsize=7.5)
+
     # ---- Fig. 2: p50 e p99 vs VUs, com o modelo de fila do platform
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.5), sharey=True)
+    fig, axes = plt.subplots(2, 1, figsize=(W, 4.2), sharex=True)
     n = np.linspace(10, 2000, 400)
     for ax, metric, title in zip(axes, ['p50_ms', 'p99_ms'], ['p50', 'p99']):
         line_with_iqr(ax, desc['rq1'], metric, lv1, scale=1000)
-        ax.plot(n, np.maximum(S, n * S / TOMCAT_THREADS), color='#9c9c9c', lw=0.9, ls='-.',
-                label='Modelo de fila: max(S, N·S/200)')
-        log_x(ax, lv1); ax.set_yscale('log'); ax.set_title(f'Latência {title}')
-        ax.set_xlabel('Clientes concorrentes (VUs, escala log)'); style_ax(ax)
-        plain_log_y(ax)
-    axes[0].set_ylabel('Latência (s, escala log)')
-    axes[0].legend(frameon=False, loc='upper left', fontsize=7)
+        ax.plot(n, np.maximum(S, n * S / TOMCAT_THREADS), color='#9c9c9c', lw=0.9, ls='-.')
+        log_x(ax, lv1); ax.set_yscale('log'); style_ax(ax); plain_log_y(ax)
+        ax.set_ylabel(f'Latência {title} (s, log)')
+    axes[1].set_xlabel('Clientes concorrentes (VUs, escala log)')
+    handles = [plt.Line2D([], [], color=STYLE[m]['color'], marker=STYLE[m]['marker'], ls=STYLE[m]['ls'],
+                          label=LABEL[m]) for m in MODES]
+    handles.append(plt.Line2D([], [], color='#9c9c9c', ls='-.', label='Modelo de fila'))
+    legend_on_top(fig, handles, ncol=2)
     save(fig, 'fig2_rq1_latency')
 
-    # ---- Fig. 3: boxplots do p99 a 500/1000/2000 VUs
+    # ---- Fig. 3: boxplots do p99 a 500/1000/2000 VUs (um painel, escala log)
     hi = [500, 1000, 2000]
-    fig, axes = plt.subplots(1, 3, figsize=(7.0, 2.4))
-    for ax, v in zip(axes, hi):
-        grouped_boxplots(ax, rq1, 'vus', [v], 'p99_ms', scale=1000)
-        ax.set_xticks([]); ax.set_title(f'{v} VUs'); style_ax(ax)
-    axes[0].set_ylabel('Latência p99 (s)')
-    fig.tight_layout(w_pad=2.0)
-    mode_legend(fig, loc='upper center', ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig, ax = plt.subplots(figsize=(W, 2.6))
+    grouped_boxplots(ax, rq1, 'vus', hi, 'p99_ms', scale=1000)
+    ax.set_yscale('log'); ax.set_ylim(1, 12); plain_log_y(ax); style_ax(ax)
+    ax.set_xlabel('Clientes concorrentes (VUs)'); ax.set_ylabel('Latência p99 (s, log)')
+    legend_on_top(fig)
     save(fig, 'fig3_rq1_p99_boxplots')
 
     # ---- Fig. 4: latência do stub (p50 e p99) com a referência teórica do stub
@@ -428,24 +473,22 @@ def main():
         'p50_ms': {'fixed': 1.0, 'uniform': 1.0, 'tail': math.exp(mu) / 1000},
         'p99_ms': {'fixed': 1.0, 'uniform': 1.49, 'tail': min(cap, math.exp(mu + sigma * 2.3263)) / 1000},
     }
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.6))
+    fig, axes = plt.subplots(2, 1, figsize=(W, 4.4), sharex=True)
     for ax, metric, title in zip(axes, ['p50_ms', 'p99_ms'], ['p50', 'p99']):
         grouped_boxplots(ax, lat, 'latency_dist', lvl_lat, metric, scale=1000)
         for i, l in enumerate(lvl_lat):
             ax.hlines(stub_ref[metric][l], i - 0.45, i + 0.45, color='#555', lw=0.9, ls=(0, (2, 2)))
-        ax.set_yscale('log'); ax.set_title(f'Latência {title}'); style_ax(ax)
-        plain_log_y(ax)
-        ax.set_xlabel('Distribuição do atraso do stub (média 1 s)')
-    axes[0].set_ylabel('Latência (s, escala log)')
+        ax.set_yscale('log'); style_ax(ax); plain_log_y(ax)
+        ax.set_ylabel(f'Latência {title} (s, log)')
+    axes[1].set_xlabel('Distribuição do atraso do stub (média 1 s)')
     handles = [plt.Line2D([], [], color=STYLE[m]['color'], marker=STYLE[m]['marker'], ls='', label=LABEL[m]) for m in MODES]
     handles.append(plt.Line2D([], [], color='#555', ls=(0, (2, 2)), label='Atraso do stub (teórico)'))
-    fig.tight_layout(w_pad=2.0)
-    fig.legend(handles=handles, frameon=False, loc='upper center', ncol=4, bbox_to_anchor=(0.5, 0.0))
+    legend_on_top(fig, handles, ncol=2)
     save(fig, 'fig4_rq2_latency')
 
     # ---- Fig. 5: speedup vs nível de CPU (H2)
     lvl_cpu = SERIES['cpu'][2]
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.5))
+    fig, axes = plt.subplots(2, 1, figsize=(W, 4.2), sharex=True)
     x = np.arange(len(lvl_cpu))
     for j, m in enumerate(['virtual', 'async']):
         thr = [get(cmp['cpu'], l, m, 'platform', 'throughput') for l in lvl_cpu]
@@ -454,53 +497,50 @@ def main():
         s = STYLE[m]
         axes[0].errorbar(x + off, [c.ratio for c in thr],
                          yerr=[[c.ratio - c.ci_low for c in thr], [c.ci_high - c.ratio for c in thr]],
-                         color=s['color'], marker=s['marker'], ls=s['ls'], lw=1.4, capsize=3, label=f'{LABEL[m]} / platform')
+                         color=s['color'], marker=s['marker'], ls=s['ls'], lw=1.4, capsize=3)
         # p99: fator de redução = p99_platform / p99_modo (>1 = melhor), IC invertido
         axes[1].errorbar(x + off, [1 / c.ratio for c in p99],
                          yerr=[[1 / c.ratio - 1 / c.ci_high for c in p99], [1 / c.ci_low - 1 / c.ratio for c in p99]],
-                         color=s['color'], marker=s['marker'], ls=s['ls'], lw=1.4, capsize=3, label=f'platform / {LABEL[m]}')
-    for ax, t in zip(axes, ['Speedup de throughput vs platform', 'Redução do p99 vs platform']):
+                         color=s['color'], marker=s['marker'], ls=s['ls'], lw=1.4, capsize=3)
+    for ax, yl in zip(axes, ['Speedup de throughput', 'Redução do p99']):
         ax.axhline(1, color='#9c9c9c', lw=0.8)
-        ax.set_xticks(x, [LEVEL_LABEL[l] for l in lvl_cpu]); ax.set_xlabel('Trabalho de CPU por pedido')
-        ax.set_title(t); ax.set_ylim(bottom=0); style_ax(ax); ax.legend(frameon=False, fontsize=7)
-    axes[0].set_ylabel('Rácio das medianas (IC 95%)')
+        ax.set_ylim(bottom=0); style_ax(ax); ax.set_ylabel(f'{yl}\nvs platform (IC 95%)')
+    axes[1].set_xticks(x, [LEVEL_LABEL[l] for l in lvl_cpu]); axes[1].set_xlabel('Trabalho de CPU por pedido')
+    handles = [plt.Line2D([], [], color=STYLE[m]['color'], marker=STYLE[m]['marker'], ls=STYLE[m]['ls'],
+                          label=LABEL[m]) for m in ('virtual', 'async')]
+    legend_on_top(fig, handles, ncol=2)
     save(fig, 'fig5_rq2_cpu_speedup')
 
     # ---- Fig. 6: boxplots throughput e p99 por nível de CPU
     cpu = data['cpu']
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.6))
+    fig, axes = plt.subplots(2, 1, figsize=(W, 4.2), sharex=True)
     grouped_boxplots(axes[0], cpu, 'cpu_level', lvl_cpu, 'throughput')
     grouped_boxplots(axes[1], cpu, 'cpu_level', lvl_cpu, 'p99_ms', scale=1000)
     axes[0].set_ylabel('Throughput (req/s)'); axes[1].set_ylabel('Latência p99 (s)')
+    axes[1].set_xlabel('Trabalho de CPU por pedido')
     for ax in axes:
-        ax.set_xlabel('Trabalho de CPU por pedido'); style_ax(ax)
-    fig.tight_layout(w_pad=2.0)
-    mode_legend(fig, loc='upper center', ncol=3, bbox_to_anchor=(0.5, 0.0))
+        style_ax(ax)
+    legend_on_top(fig)
     save(fig, 'fig6_rq2_cpu_boxplots')
 
-    # ---- Fig. 7: recursos vs nº de chamadas (threads do SO e heap do agregador)
+    # ---- Fig. 7: recursos vs nº de chamadas (threads do SO em cima, RSS em baixo)
     rc, lvl_calls = res['calls'], SERIES['calls'][2]
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.4))
-    for ax, col, yl, bottom in zip(axes, ['aggregate_threads', 'aggregate_rss_mb'],
-                                   ['Threads do SO (agregador)', 'RSS (MB, agregador)'], [0, None]):
+    fig, axes = plt.subplots(2, 1, figsize=(W, 4.2), sharex=True)
+    for ax, col, yl in zip(axes, ['aggregate_threads', 'aggregate_rss_mb'],
+                           ['Threads do SO (agregador)', 'RSS (MB, agregador)']):
         grouped_boxplots(ax, rc, 'calls_per_request', lvl_calls, col)
-        ax.set_xlabel('Chamadas ao stub por pedido (em paralelo)'); ax.set_ylabel(yl)
-        if bottom is not None:
-            ax.set_ylim(bottom=bottom)
-        style_ax(ax)
-    fig.tight_layout(w_pad=2.0)
-    mode_legend(fig, loc='upper center', ncol=3, bbox_to_anchor=(0.5, 0.0))
+        ax.set_ylabel(yl); style_ax(ax)
+    axes[0].set_ylim(bottom=0)
+    axes[1].set_xlabel('Chamadas ao stub por pedido (em paralelo)')
+    legend_on_top(fig)
     save(fig, 'fig7_rq2_calls_resources')
 
     # ---- Tabelas LaTeX
     setup_rows = setup_table(os.path.join(TAB, 'tab1_setup.tex'))
     latex_table(desc['rq1'], cmp['rq1'], lv1, 'VUs',
-                r'RQ1: mediana [Q1--Q3] de 10 repetições; speedup = rácio das medianas de throughput (IC 95\% bootstrap); $p$: Mann-Whitney U; $d$: Cohen.',
+                r'RQ1: mediana das 10 repetições, com o intervalo interquartil [Q1--Q3] no throughput e no p99. Speedup: rácio das medianas de throughput face a platform, com IC 95\% por bootstrap; $p$: teste de Mann-Whitney U; $d$: Cohen.',
                 'tab:rq1', os.path.join(TAB, 'tab2_rq1.tex'))
-    for name, title in (('latency', 'Latência'), ('cpu', 'CPU'), ('calls', 'Chamadas')):
-        latex_table(desc[name], cmp[name], SERIES[name][2], title,
-                    f'RQ2 ({title.lower()}), 1000 VUs: mediana [Q1--Q3] de 10 repetições; speedup, $p$ e $d$ como na Tabela~\\ref{{tab:rq1}}.',
-                    f'tab:rq2_{name}', os.path.join(TAB, f'tab3_rq2_{name}.tex'))
+    latex_table_rq2(desc, cmp, os.path.join(TAB, 'tab3_rq2.tex'))
 
     resources_table(res, os.path.join(TAB, 'tab4_resources.tex'))
 
