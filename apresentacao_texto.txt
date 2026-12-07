@@ -1,0 +1,187 @@
+APRESENTAÇÃO — Platform Threads, Virtual Threads ou I/O Assíncrono?
+Duração alvo: cerca de 7 minutos e meio (8 slides)
+==========================================================================
+
+SLIDE 1 — Título e apresentação  (≈ 20 s)
+--------------------------------------------------------------------------
+Bom dia. O meu projeto compara três modelos de concorrência em Java,
+platform threads, virtual threads e I/O assíncrono, num microserviço
+Spring Boot, procurando perceber quando é que cada um compensa.
+
+
+SLIDE 2 — O problema  (≈ 60 s)
+--------------------------------------------------------------------------
+Grande parte dos microserviços passa a maior parte do tempo à espera de
+outros serviços: uma base de dados, outro serviço, uma API externa.
+
+No modelo tradicional, platform threads, cada pedido ocupa uma thread do
+sistema operativo durante toda a espera. Como estas threads são caras, o
+Tomcat limita-as a um pool de 200, e esse passa a ser o número máximo de
+pedidos em curso.
+
+Há duas alternativas. O I/O assíncrono, com sendAsync e CompletableFuture:
+nenhuma thread fica à espera, mas a lógica é escrita em callbacks, mais
+difícil de ler e de manter.
+E as virtual threads do Java: o código continua bloqueante e
+sequencial, mas a thread do sistema operativo é libertada durante a
+espera.
+
+Os estudos existentes comparam as virtual threads com platform threads ou
+com programação reativa, mas nenhum compara os três modelos no mesmo
+serviço, nem analisa as variações que vão ser aqui feitas.
+
+
+SLIDE 3 — Questões e hipóteses  (≈ 40 s)
+--------------------------------------------------------------------------
+Foram formuladas então duas questões.
+
+A RQ1 pergunta como variam o throughput e a latência dos três modelos
+com o número de pedidos concorrentes. A hipótese H1 é que, com
+concorrência elevada e carga de I/O, virtual e async têm mais throughput
+e menor p99 do que platform.
+
+A RQ2 olha para três fatores: latência do
+serviço externo, o trabalho de CPU por pedido e o número de chamadas por
+pedido. A hipótese H2 é que a vantagem de virtual e async diminui quando há muito trabalho
+de CPU, porque o limite passa a ser o processador.
+
+
+SLIDE 4 — Como foi resolvido  (≈ 70 s)
+--------------------------------------------------------------------------
+Implementei o microserviço que vai ser estudado, em Spring Boot com três endpoints, um por
+modelo, todos com o mesmo percurso: recebem o pedido, chamam um serviço
+externo simulado, o stub, que espera em média 1 segundo, e respondem.
+
+O agregador e o stub correm num MacBook; o gerador de carga, o k6,
+corre noutra máquina, ligada à mesma rede.
+
+Na RQ1 variei o número de clientes de 10 a 2000.
+Na RQ2, com a base sendo RQ1 com 1000 clientes, variei um fator de cada vez:
+- o atraso do stub, sempre com média de 1 segundo: fixo, uniforme entre ou log-normal, com cauda longa, em que a
+  maioria dos pedidos é rápida mas 1% demora mais de 4,7 segundos;
+- o trabalho de CPU: depois de receber a resposta, cada pedido conta os
+  números primos até um limite N, o que custa cerca de 3 milissegundos no
+  nível moderado e 13 no elevado;
+- o número de chamadas ao stub por pedido, 1, 3 ou 5, feitas em
+  paralelo.
+
+Cada execução tem 10 segundos de aquecimento em rampa e 30 de medição,
+e cada condição foi repetida 10 vezes em ordem aleatória: 420 execuções,
+nenhuma com erros, sendo assim todas foram aproveitadas para o estudo.
+
+Para comparar os modelos usei o teste de Mann-Whitney U,o rácio das medianas
+com intervalo de confiança a 95%. Diferenças abaixo de 5% considerei irrelevantes.
+
+
+SLIDE 5 — Resultados RQ1  (≈ 70 s)
+--------------------------------------------------------------------------
+Este gráfico responde à RQ1.
+
+Até 100 clientes, os três modelos são iguais, porque o pool de 200
+threads é suficiente para todos os pedidos.
+
+A partir de 500 clientes, platform fica parado em cerca de 198 pedidos
+por segundo, enquanto virtual e async continuam a crescer. 
+O resultado a 2000 de virtual e async é 9 vezes mais comparando com platform,
+e o p99 é cerca de 8 vezes menor.
+
+Todas estas diferenças têm p inferior a 0,001 que com 10 repetições, 
+significa que todas as execuções de virtual foram melhores do que todas
+as de platform.
+
+Entre virtual e async não há diferença relevante. A maior é de 1,4% a
+2000 clientes, abaixo do limiar de 5%.
+
+
+SLIDE 6 — Resultados RQ2  (≈ 80 s)
+--------------------------------------------------------------------------
+Na RQ2, com 1000 clientes, variei um fator de cada vez.
+
+(a) A figura mostra os resultados das três variações de latência do serviço externo: fixo, uniforme e de cauda longa. 
+Em cima está a mediana, em baixo o p99, e a linha tracejada é o atraso do próprio serviço. 
+Virtual e async ficam sempre colados a essa linha, ou seja, não acrescentam espera. Platform fica muito acima, por causa da fila. 
+Mas com cauda longa a linha tracejada sobe, porque há pedidos muito lentos que nenhum modelo evita. Por isso a vantagem de virtual e async no p99 cai de cerca de 4 vezes para menos de 2.
+Nos 3 variações o throughput nao muda em termos de racio.
+
+(b) A segunda figura mostra quantas vezes virtual e async são melhores do que platform, para três níveis de trabalho de CPU por pedido. 
+Gráfico de cima comparação do speedup e em baixo o p99, sendo que acima de 1 ganham; abaixo de 1 perdem. 
+Sem CPU e com CPU moderado, ganham quase 5 vezes. Com CPU elevado, o speedup cai para 1,7 e, 
+no p99, ficam abaixo de 1: aqui platform tem a melhor latência de cauda, isto é, os pedidos mais lentos são tratados de forma mais rapido.
+Sendo assim H2 suportada
+
+(c) A terceira figura mostra o número de threads do sistema operativo quando cada pedido faz 1, 3 ou 5 chamadas em paralelo. 
+O desempenho não muda, por isso o gráfico apenas vai representar o custo: platform, sobe de cerca de 400 para mais de 1300 threads, porque cada chamada ocupa uma thread. 
+Virtual e async ficam mais baixos. Algumas repetições deles aparecem com muitas threads, mas a explicação mais provável é que são threads paradas que platform deixou da execução anterior e que ainda são contadas.
+
+
+SLIDE 7 — Análise  (≈ 80 s)
+--------------------------------------------------------------------------
+O mais interessante é perceber porquê.
+
+Primeiro, a lei de Little explica a RQ1: 
+Com 200 threads, cada uma ocupada cerca de 1,02 segundos, o máximo de platform é cerca de 196 pedidos por
+segundo, e foi medido 198. Como platform usou só 5% de CPU, pode-se concluir que o limite é o
+tamanho do pool, e não o processador.
+
+Segundo, com trabalho de CPU elevado, virtual e async enchem os 10
+núcleos, cerca de 980% e 900% de CPU, e passam a estar limitados pelo
+processador. Platform, preso às 200 threads, só usou 390%. Por isso a
+vantagem de virtual e async diminui.
+
+Terceiro, com a cauda longa, o p99 de virtual e async, 4,7 segundos, é
+igual ao p99 do próprio stub. Estes modelos não acrescentam espera, mas
+também não eliminam a do serviço externo.
+
+Concluindo então que as duas hipóteses são suportadas.
+
+
+SLIDE 8 — Conclusão  (≈ 40 s)
+--------------------------------------------------------------------------
+PAra terminar, o modelo só faz diferença quando há mais pedidos do que threads no pool. 
+A partir daí, as virtual threads são tão rápidas como o async, mas com código mais simples. 
+Quando há muito trabalho de CPU, a vantagem diminui e platform pode até ser melhor nos pedidos mais lentos.
+
+Os resultados têm alguns limites: o servidor estava em Wi-Fi, os dois serviços correram na mesma máquina e testei só um framework e um tamanho de pool.
+
+
+
+
+
+
+==========================================================================
+PERGUNTAS PROVÁVEIS (respostas curtas)
+==========================================================================
+
+Porquê 200 threads?
+  É o valor por omissão do Tomcat no Spring Boot. Fixei-o para não
+  depender de afinação. Com outro tamanho, o ponto a partir do qual
+  virtual e async ganham muda, e isso está no trabalho futuro.
+
+Porquê 1000 clientes na RQ2?
+  A 10 e 100 clientes o pool não satura e os modelos não se distinguem;
+  a 2000 o próprio ambiente começa a limitar o throughput. 1000 fica
+  claramente acima do pool sem esse problema.
+
+Porque é que async tem pior p99 do que virtual com CPU elevado?
+  Não testei a causa. A diferença de implementação é onde corre o
+  cálculo: em async, nas threads do HttpClient, um pool sem limite; em
+  virtual, nas 10 carrier threads, uma por núcleo. Testar isso, por
+  exemplo com um executor dedicado em async, fica para trabalho futuro.
+
+O Wi-Fi não estraga os resultados?
+  Pode acrescentar ruído, por isso repeti cada condição 10 vezes em
+  ordem aleatória. A variação entre repetições ficou abaixo de 8% da
+  mediana no throughput, muito menor do que as diferenças entre modelos.
+
+O que significa o p e o d de Cohen?
+  O p é a probabilidade de ver uma diferença assim se os modelos fossem
+  iguais; com 10 repetições, o mínimo é cerca de 0,0002, quando todas as
+  repetições de um modelo são melhores do que todas as do outro. O d
+  mede a diferença em desvios-padrão; aqui dá dezenas ou centenas porque
+  a variação entre repetições é muito pequena, por isso uso o rácio das
+  medianas para decidir.
+
+Porque é que a 2000 clientes virtual e async ficam abaixo do máximo?
+  Ficam 10 a 11% abaixo, mas o agregador só usou cerca de 110% de CPU.
+  O limite está noutro ponto do ambiente (rede, Wi-Fi ou gerador de
+  carga), que não identifiquei.
