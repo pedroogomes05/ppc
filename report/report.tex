@@ -99,7 +99,7 @@ A Figura~\ref{fig:architecture} resume o sistema e a topologia do ensaio. Todo o
 \node[box,fill=gray!10] (load) {Gerador de carga k6 (Windows, por cabo)\\10 a 2000 clientes em ciclo fechado};
 \node[box,below=4.5mm of load,fill=blue!8] (agg) {Agregador Spring Boot (:8081), pool Tomcat de 200\\\texttt{/aggregate/\{platform\,|\,virtual\,|\,async\}}\\parâmetros: atraso, chamadas, trabalho de CPU};
 \node[box,below=4.5mm of agg,fill=green!8] (stub) {Stub HTTP (:8080, virtual threads)\\atraso fixo, uniforme ou log-normal (média 1~s)};
-\node[draw,dashed,rounded corners,inner sep=1.5mm,fit=(agg)(stub),label={[font=\tiny]below:MacBook Pro M5, por Wi-Fi \textbullet\ monitorização: \texttt{ps} e \texttt{jstat} (1~s)}] (mac) {};
+\node[draw,dashed,rounded corners,inner sep=1.5mm,fit=(agg)(stub),label={[font=\tiny]below:MacBook Pro M5, por Wi-Fi \textbullet\ monitorização: \texttt{ps} (1~s)}] (mac) {};
 \draw[arr] (load) -- node[right,font=\tiny]{HTTP pela rede local} (agg);
 \draw[arr] ([xshift=-10mm]agg.south) -- node[left,font=\tiny]{1, 3 ou 5 chamadas} ([xshift=-10mm]stub.north);
 \draw[arr] ([xshift=10mm]stub.north) -- node[right,font=\tiny]{resposta JSON} ([xshift=10mm]agg.south);
@@ -144,7 +144,7 @@ Com mais do que uma chamada, as chamadas ao stub são feitas em paralelo, cada m
 Em todas as experiências varia o modelo de concorrência (platform, virtual, async). Na RQ1 varia o número de clientes concorrentes, com 10, 100, 500, 1000 e 2000 utilizadores virtuais (VUs). Na RQ2 varia-se um fator de cada vez, mantendo os restantes no valor de base, que é o cenário da RQ1 (atraso fixo, uma chamada, sem trabalho de CPU): (a)~a distribuição do atraso do stub (fixa, uniforme, cauda longa); (b)~o trabalho de CPU por pedido (nenhum, moderado, elevado); e (c)~o número de chamadas por pedido (1, 3, 5). Cada série da RQ2 inclui o seu próprio nível de base, medido nas mesmas condições que os restantes. Na RQ2, a concorrência foi fixada em 1000 VUs: a 10 e 100 VUs o pool de 200 threads não satura e os modelos não se distinguem, e a 2000 VUs o próprio ambiente começa a limitar o throughput (Secção~\ref{sec:threats}).
 
 \paragraph{Variáveis dependentes e constantes:}
-O throughput (pedidos por segundo), as latências p50, p95 e p99 do lado do cliente e a taxa de erros. Como medidas de apoio, regista-se o uso de recursos do agregador e do stub: CPU, memória residente (RSS), número de threads do sistema operativo, heap usado e recolhas de lixo. Mantiveram-se iguais em todas as execuções o hardware, a topologia, as versões e flags da JVM e do Spring Boot, o pool do Tomcat, o cliente HTTP e os seus timeouts e o protocolo de medição (Tabela~\ref{tab:setup}).
+O throughput (pedidos por segundo), as latências p50, p95 e p99 do lado do cliente e a taxa de erros. Como medidas de apoio, regista-se o uso de recursos do agregador: CPU e número de threads do sistema operativo. Mantiveram-se iguais em todas as execuções o hardware, a topologia, as versões e flags da JVM e do Spring Boot, o pool do Tomcat, o cliente HTTP e os seus timeouts e o protocolo de medição (Tabela~\ref{tab:setup}).
 
 \subsection{Protocolo de medição}\label{sec:protocol}
 
@@ -152,7 +152,7 @@ Cada execução tem duas fases no mesmo processo do k6: 10~s de aquecimento, em 
 
 Cada condição (combinação de modelo e nível) foi medida 10 vezes, numa ordem aleatória gerada no início de cada série e guardada com os resultados, para que efeitos que variam ao longo do tempo (aquecimento do processador, ruído da rede) se distribuam por todas as condições. Antes de cada série, os dois serviços foram reiniciados e foi feita uma execução de aquecimento por modelo, descartada. Entre execuções houve uma pausa de 3~s. No total, foram feitas 420 execuções em quatro séries: 150 na RQ1 e 90 em cada fator da RQ2.
 
-Durante as séries, um script no servidor registou a cada segundo o CPU, o RSS e o número de threads de cada serviço (\texttt{ps}) e o heap e a atividade de recolha de lixo (\texttt{jstat -gc}). Estes registos foram alinhados com a janela de medição de cada execução pelas marcas temporais.
+Durante as séries, um script no servidor registou a cada segundo o CPU e o número de threads do agregador (\texttt{ps}). Estes registos foram alinhados com a janela de medição de cada execução pelas marcas temporais.
 
 \subsection{Análise estatística}\label{sec:stats}
 
@@ -269,7 +269,7 @@ Com 1, 3 ou 5 chamadas em paralelo ao stub, o desempenho dos três modelos prati
 \label{fig:rq2-calls}
 \end{figure}
 
-A diferença está nos recursos (Figura~\ref{fig:rq2-calls}). A mediana do número de threads do sistema operativo do agregador em platform sobe de 406 com uma chamada para 958 com três e 1332 com cinco, porque cada pedido em curso passa a ocupar várias platform threads. Em virtual e async, a mediana fica entre 428 e 578 threads. A memória residente de platform aumenta apenas cerca de 30~MB com cinco chamadas.
+A diferença está nos recursos (Figura~\ref{fig:rq2-calls}). A mediana do número de threads do sistema operativo do agregador em platform sobe de 406 com uma chamada para 958 com três e 1332 com cinco, porque cada pedido em curso passa a ocupar várias platform threads. Em virtual e async, a mediana fica entre 428 e 578 threads.
 
 \input{\tabledir/tab4_resources}
 
@@ -322,6 +322,11 @@ Em resumo, a vantagem só aparece quando a concorrência ultrapassa o tamanho do
 
 \subsection{Trabalho futuro}
 Os próximos passos são: (i)~medir as interações entre fatores, em particular várias chamadas por pedido com atraso de cauda longa e chamadas em sequência, para testar a hipótese da Secção~\ref{sec:discussion}; (ii)~variar o tamanho do pool do Tomcat e limitar a concorrência em virtual e async, para ver se isso protege o p99 com trabalho de CPU elevado; (iii)~investigar as duas observações sem explicação, por exemplo correndo o cálculo de async num executor dedicado; e (iv)~repetir o estudo com o agregador e o stub em máquinas separadas, rede por cabo, registo da latência de cada pedido e outros frameworks, como WebFlux ou Helidon.
+
+%% ===========================================================================
+\section*{Disponibilidade do código e dos dados}
+
+O código dos dois serviços, os scripts de carga e de monitorização, os dados em bruto das 420 execuções e o script que gera as figuras e tabelas deste artigo estão disponíveis no repositório do projeto~\cite{repogit}. O ficheiro README do repositório descreve os requisitos e os passos para reproduzir o estudo: arrancar os serviços, correr cada série, gerar as figuras e tabelas a partir dos dados e compilar o artigo.
 
 %% ===========================================================================
 \section*{Utilização de ferramentas de IA}
