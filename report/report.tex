@@ -34,10 +34,9 @@ Um Estudo Empírico num Microserviço Java}
 \affiliation{%
  \institution{Programação Paralela e Concorrente\\
   Mestrado em Engenharia Informática\\
-  Faculdade de Ciências, Universidade de Lisboa}
- \city{Lisboa}
- \country{Portugal}}
+  Faculdade de Ciências, Universidade de Lisboa}}
 \email{fc67991@alunos.ciencias.ulisboa.pt}
+\email{https://github.com/pedroogomes05/ppc}
 
 \begin{abstract}
 Este estudo compara três modelos de concorrência num microserviço Spring Boot que chama um serviço externo simulado: platform threads de um pool de 200, virtual threads (Java~21) e um modelo assíncrono com \texttt{CompletableFuture}. Variou-se o número de clientes (10 a 2000) e, a 1000 clientes, a distribuição da latência do serviço externo, o trabalho de CPU e o número de chamadas por pedido, com 10 repetições por condição, testes de Mann-Whitney U e intervalos de confiança por bootstrap. Acima do tamanho do pool, virtual e async atingiram 2,4 a 8,9 vezes o throughput de platform, sem diferenças relevantes entre si; com trabalho de CPU elevado, a vantagem desceu para 1,6 a 1,7 vezes.
